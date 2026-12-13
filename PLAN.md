@@ -260,5 +260,9 @@ Never cut: checker PASS ×2, privacy tests, the baseline comparison, the changed
 | 5 changed case | 16:30 | 12:58 | 5 mutations, asserted in `tests/test_changed_cases.py` |
 | 6 outbox + submission | 17:00 | 13:30 | `chief actions`, SUBMISSION.md (performance table filled), `scripts/demo.sh` |
 | extra: walkthrough | — | 13:30 | WALKTHROUGH.md for explaining the build: every module, real traces, all tables explained. 62 tests pass on 3.13 and 3.9 |
+| extra: random datasets | — | 14:01 | `scripts/fuzz.py`: 80 random changed datasets, 89,040 questions, entry == baseline. It found one real difference first ("Approved" counted as approved); `kind`/`status` now match exactly. 66 tests pass on 3.13 and 3.9 |
+| extra: gate phrasing | — | 14:18 | The reply now reads where the rider stands in any capitals, words ("gate four") and short forms ("G4"); no guess when unclear. All 12,238 real replies unchanged; 74 tests pass on 3.13 and 3.9 |
+| extra: language layer | — | 14:28 | `chief/language.py` behind `--llm`: Gemini reads non-English questions and translates masked reply templates; facts stay local. 0 calls on the kit, 4 for an all-Hindi outbox at either size. 90 tests pass on 3.13 and 3.9; all real replies and outputs unchanged. Live check: Hindi and romanised Hindi answered correctly in 2 calls each (about 190 tokens in, 60 out); 0 on rerun and 0 for the kit outbox |
+| extra: time machine | — | 15:20 | `chief timeline` + `chief serve`: every minute answered through `Engine.answer_as`, change points with causes; Mira's morning shows 9 changes in 0.3 s. Forgotten-by-now notes hidden at every minute. 106 tests pass |
 
 Nothing from the cut list was needed.

@@ -145,7 +145,27 @@ IDs. Ingesting a record returns the keys it touched:
 - **Context:** only the asker, their chosen pass, sheet, marshal and visible note. It is rebuilt
   on every request and never cached.
 
+### `language.py` — optional Gemini layer for other languages (`--llm`)
+- **Job:** language only. It reads a question that isn't plain English (which language, and which
+  gate the rider says they're at), then translates the finished English reply. The facts are
+  decided before it runs.
+- **Few calls:** plain English needs none. Replies are masked into templates (`{NAME}`, `{1}`…),
+  so one call per (template, language). Results are cached on disk, and there's a cap per
+  command.
+- **Safe by construction:** nothing personal or factual is sent, and a translation with missing
+  or extra placeholders or digits is rejected. A gate the model reads must be written in the
+  question. Any failure falls back to English. `run` and `replay` never import it.
+
 ---
+
+### `timeline.py` and `serve.py` — the time machine
+- **Job:** answer one rider's question at every minute of a window through `Engine.answer_as`
+  (the same path as the real questions), and keep the minutes where the reply or facts change.
+  For each change it lists the records that arrived or left, with the reason from `not_used`.
+- **"Now" = the window's last minute.** A note forgotten by then is hidden at every minute, and
+  no minute uses later records.
+- **`serve.py`** puts this on a local page (127.0.0.1, one request at a time, no request log).
+  `timeline.html` is plain JavaScript with no outside files.
 
 ## 4 · Worked example: Mira (pilot, U00803, trip `trip26344870def3`, R017)
 

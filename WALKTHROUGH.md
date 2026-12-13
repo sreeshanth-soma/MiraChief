@@ -225,10 +225,10 @@ The checker agrees with every one of those nulls.
    mail, dispatch, notes, questions. For each line from `read_table` (`load.py:10`) it calls
    `Engine.ingest(table, record)` (`engine.py:48`).
 3. `ingest` does three things:
-   - parses the record (`PARSERS`, `index.py:77`);
+   - parses the record (`PARSERS`, `index.py:79`);
    - asks the store whether it is new, a duplicate, a forget or a conflict (`Store.admit`,
      `store.py:51`);
-   - files it in the index (`Index.add`, `index.py:95`).
+   - files it in the index (`Index.add`, `index.py:97`).
 4. `engine.run()` (`engine.py:163`) walks the questions in file order and calls `answer(qid)`
    (`engine.py:127`) for each one. `answer` calls the four rules in `resolve.py` in chain order and
    builds the four groups.
@@ -306,7 +306,7 @@ Pass ([0-9]+) \| (?:Board (\S+)|Cancel) \| ([0-9]{4}-[0-9]{2}-[0-9]{2})
   mentioning a pass) are kept **only for explanations**, never as evidence.
 - The body itself is not stored. That saves memory, and private text can't leak from the index.
 
-**The index (`class Index`, `:83`)** is dictionaries of lists:
+**The index (`class Index`, `:85`)** is dictionaries of lists:
 
 *How to read this table:* each row is one kind of drawer in the filing cabinet.
 - "Attribute" is its name in the code (`ix.<attribute>`).
@@ -333,9 +333,9 @@ so the ZZ alias for `mira.sen@tamarind.example`, the ZZ "Pass 94" mail and the Z
 unreachable by construction. Nobody has to remember a filter.
 
 **Other methods:**
-- `add` (`:95`) appends a record to its lists.
-- `replace_note` (`:116`) swaps a note for its forgotten version (a live forget; see C5).
-- `mark_disputed` (`:121`) adds an ID to the disputed set.
+- `add` (`:97`) appends a record to its lists.
+- `replace_note` (`:118`) swaps a note for its forgotten version (a live forget; see C5).
+- `mark_disputed` (`:123`) adds an ID to the disputed set.
 
 ## C5. `chief/store.py`: has this record been seen before?
 
@@ -603,23 +603,26 @@ can't diverge. `tests/test_live.py` checks it anyway.
 
 ## C8. `chief/explain.py`: the rider's reply and the proof
 
-- **`reply` (`explain.py:39`)** is a decision tree:
+- **`reply` (`explain.py:67`)** is a decision tree:
   - no identity → "I can’t match this login to exactly one active person… ask the transport desk";
   - no valid pass → "I can’t find a valid boarding pass for you today… ask the transport desk";
   - a disputed pass → "your ticket records conflict… ask the transport desk";
   - cancel → "your pass for today was cancelled (Pass N)";
   - gate null → *"Mira, we’re still checking your gate. Please ask the transport desk. Your bus R017 leaves at 09:10."*;
-  - gate known, and the rider says where they are ("I’m at Gate 4"):
+  - gate known, and the rider says where they are ("I’m at Gate 4"). `rider_gate` (`:33`) reads
+    this in any capitals, with the number in digits or words, or as "G4", "gate no. 4" or
+    "gate #4". If two different gates are named and neither is marked "at", "near" or "by", it
+    doesn't guess, and the reply falls back to "board at":
     - same gate → "stay at Gate 4";
     - different gate → "walk to Gate 7 … The walk takes 4 minutes, so leave by 09:05". The
       leave-by time is departure − walk − 1 minute spare; if it has already passed, "go now".
   - The rider's own sentence is used only to choose the wording, never as evidence.
-- **`evidence` (`:83`)** gives one line per claim, each naming its record: rider (alias row), pass
+- **`evidence` (`:111`)** gives one line per claim, each naming its record: rider (alias row), pass
   (mail, sender, sent/received, alias at send time), route, departure, gate (sheet and
   confirmation, or why it is not confirmed) and note.
-- **`not_used` (`:127`)** lists the set-aside lists from `resolve`, sorted. A row with
+- **`not_used` (`:155`)** lists the set-aside lists from `resolve`, sorted. A row with
   `at == access_ends` is worded "posted and cut off at 08:54, so never usable".
-- **`tempting_mistakes` (`:143`)** covers three patterns:
+- **`tempting_mistakes` (`:171`)** covers three patterns:
   - the winning ticket mentions a different gate ("The sheet currently lists Gate 4");
   - a non-ticket mail quotes a pass or names a gate (the forwarded "Pass 14 … I heard Gate 3");
   - a confirmation that was valid earlier but whose access has ended.
@@ -641,6 +644,54 @@ holds only:
 Set-aside records are left out, because a model doesn't need them and fewer records means less
 that can leak.
 
+## C9b. `chief/language.py`: the optional Gemini layer (`--llm`)
+**Why it exists:** a rider may ask in Hindi, or in romanised Hindi ("mera gate kaunsa hai"). Rules
+can't read that, but a model can. The organisers asked for model use to be kept small, so the
+model does *language only*, and as rarely as possible.
+
+**How a reply flows with `--llm`:**
+1. `reply` (`explain.py:67`) finds the rider's first name, then calls `understand`
+   (`language.py:154`).
+   - A plain-English question returns at once with no call. `plain_english` (`:66`) means ASCII
+     and at least one common English word, which covers every question in the kit.
+   - Otherwise one call (or the cache) returns the language and the gate the rider says they're
+     at. That gate counts only if the number is written in the question in digits.
+2. `_english_reply` (`:79`) builds the English reply exactly as before. The facts are now fixed.
+3. `translate` (`language.py:167`):
+   - `mask` (`:78`) turns the reply into a template: "{NAME}, walk to Gate {1}. Your bus {2}
+     leaves at {3}…".
+   - One call per (template, language), or the cache.
+   - `valid_translation` (`:95`) requires the same placeholders, each once, and no digits of the
+     model's own.
+   - `unmask` (`:89`) puts the real values back locally.
+
+**What can go wrong, and what happens:**
+
+| situation | result |
+|---|---|
+| no key, network error, quota, bad JSON | English reply; counted as failed |
+| translation drops `{2}` or adds "Gate 9" | rejected, not cached; English reply |
+| model says "gate 3" but the question says 2 | gate ignored; neutral "board at Gate N" wording |
+| more than 20 calls in one command | the rest stay in English |
+
+**Cost on the kit's data: 0 calls** (all 12,238 questions are plain English). With every 09:00
+question turned into Hindi, the outbox takes **4 calls** (one to read the question, three
+reply templates), for 980 riders and for 9,800 alike: the cost doesn't grow with riders.
+
+**Live check against the real Gemini (`gemini-3.5-flash-lite`):**
+
+| what was run | calls | tokens in / out | result |
+|---|---:|---:|---|
+| Mira at 08:53, in Hindi: "मैं गेट 4 पर हूँ, कहाँ जाऊँ?" | 2 | 191 / 68 | "Mira, गेट 7 पर चल कर जाइए। … 09:05 तक निकल जाइए।" (walk to Gate 7, leave by 09:05) |
+| the same command again | 0 | 0 / 0 | the same reply, from the cache |
+| romanised Hindi: "mera bus kaunse gate pe hai?" | 2 | 177 / 52 | "Mira, गेट 7 पर R017 में सवार हों। …" (board R017 at Gate 7) |
+| the whole kit's 09:00 outbox | 0 | 0 / 0 | byte-identical to the run without `--llm` |
+
+The cache file afterwards holds four entries: two question results (language and gate) and two
+templates such as "{NAME}, गेट {1} पर चल कर जाइए…". It holds no name, route, time or key. Every command
+with `--llm` prints its calls, cache hits and tokens to stderr. The key comes from
+`GEMINI_API_KEY` or a key file; it travels in a header, never in a URL, a log or the cache.
+
 ## C10. `chief/actions.py`: proposed actions, simulated
 - **`plan` (`actions.py:29`)** takes the busiest question minute (the 09:00 batch). It produces one
   `rider_update` per person per distinct reply, keyed by `key_for` (`:25`) =
@@ -651,6 +702,41 @@ that can leak.
 - Pilot result: **980 rider updates**, which equals the PDF's "updates due by 9:05" for 1,000
   employees. Delivery took 1,073 attempts, each message landed exactly once, and there were 11
   desk alerts.
+
+## C10b. `chief/timeline.py` and `chief/serve.py`: the time machine
+**Why it exists:** every rule here depends on the question's time. A single answer shows one
+moment; the timeline shows the whole morning and *why* each change happened. That is the clearest
+way to explain the system to a judge or a desk.
+
+**How `build` (`timeline.py:45`) works:**
+1. Pick the window. By default that's 45 minutes before the first question to 15 after the last
+   (`default_window`, `:22`), constants in `config.py`. The question is the rider's own latest
+   one, or `--ask`.
+2. For each minute, make a throwaway `Question` and call `Engine.answer_as` (`engine.py:130`).
+   That's the same path the real questions take; `answer(qid)` now just calls it. Nothing is
+   stored.
+3. `_hide_forgotten` (`:101`): if the answer's note was forgotten by the window's last minute
+   ("now"), drop it from that minute. A note forgotten at 08:50 therefore doesn't appear at 08:45
+   in a view up to 09:00.
+4. Build the reply, evidence, set-aside lists and tempting mistakes with the usual `explain`
+   functions.
+5. Compare each minute with the one before. A change in the reply or the facts is a change point.
+   `_causes` (`:129`) compares the records each answer rests on, in the order rider → pass → bus →
+   note:
+   - a record that **arrived** gets its time, for example "confirmation … (rev 5) posted 08:53,
+     Gate 7";
+   - a record that **left** gets its reason from the set-aside list ("access ended at 08:52",
+     "lower pass than Pass 17"), or "belongs to the previous trip";
+   - the same records with a new reply means "the leave-by time passed".
+
+**`serve.py`** is an `http.server` on 127.0.0.1:
+- one request at a time;
+- three routes: the page, the rider list, and one rider's timeline as JSON;
+- bad input gets a 400, never a crash;
+- windows are capped at 6 hours;
+- logins are kept out of the request log.
+
+`timeline.html` fetches the JSON once, so dragging the slider costs no requests.
 
 ## C11. `chief/__main__.py`: the command line
 - **Subcommands:** `run`, `explain` (by question ID, or `--login` + `--at HH:MM`, optionally
@@ -815,10 +901,10 @@ note; 08:43 is before the new 08:50 forget).
 
 ---
 
-# E · How each claim is proven (62 tests, `python3 -m unittest discover -s tests -t .`)
+# E · How each claim is proven (106 tests, `python3 -m unittest discover -s tests -t .`)
 
 *How to read this table:* one row per test file in `tests/`.
-- "Tests" is how many test functions it holds; the column adds up to 62.
+- "Tests" is how many test functions it holds; the column adds up to 106.
 - "What it proves" lists the claims, roughly one per test.
 - "How" says what data the tests use: the real pilot or rollout rows, or tiny hand-built worlds of
   a few records that isolate one rule.
@@ -834,9 +920,13 @@ To run just one file: `python3 -m unittest tests.test_passage`.
 | `test_privacy.py` | 5 | for **all 1,113** pilot questions, every printed record ID and staff key is one the asker may see; forgotten notes absent (text, ID, the word "suppressed"); replay logs carry no note content; context names at most one person and no ZZ | a generic allow-list check |
 | `test_live.py` | 8 | exact duplicate no-op; conflict → disputed, reported, gate null; forget twice applies once; new marshal recomputes only its trip; unforget is a conflict; **40 random events: incremental == batch**; cache hits and invalidation; notes never cached | fixtures and a seeded random generator |
 | `test_changed_cases.py` | 7 | five mutations (delayed confirmation, Gate 11, reassigned address with the F14 question, earlier forget, new Pass 8 on another trip); no `checks.jsonl` copied; the one command runs on a changed folder | `scripts/make_changed_case.py` output |
+| `test_decision.py` | 4 | dispatch `kind` and `status` match exactly ("Approved" is not approved, "Confirmed" is not confirmed, an unknown kind is ignored); one random changed dataset gives the same answers as the baseline | tiny worlds, plus one seeded round of `scripts/fuzz.py` (see F5) |
+| `test_timeline.py` | 16 | Mira's morning: the gate drops at 08:52 (confirmation expired), Gate 7 at 08:53 (rev 5), another bus at 09:04 (Pass 17), "go now" at 09:06; `answer_as` equals every stored pilot answer; nothing is stored; a note forgotten by the view's "now" appears nowhere, but shows in a view that ends earlier; nothing after the view; no other rider's records; the page's routes, 400s and 127.0.0.1-only binding; the CLI | the pilot and tiny worlds |
+| `test_language.py` | 16 | the `--llm` layer, against a fake Gemini that never touches the network: plain English costs no call; a Hindi question gets a Hindi reply with local facts; nothing personal or factual is sent; the cache gives one call per template and none next run; dropped placeholders and made-up digits are rejected; a gate not written in the question is ignored; errors, no key and the call cap fall back to English; the key is sent in a header only; `run` never loads the layer or the network | a tiny world and a fake sender |
+| `test_reply.py` | 8 | where the rider says they are is read in any capitals, in words ("gate four") and short forms ("G4", "gate no. 4"); a gate marked "at" wins; two unmarked gates mean no guess; the wording never changes the four groups | tiny worlds and plain strings |
 | `test_robustness.py` | 6 | shuffled input gives identical answers; a missing table means empty; a damaged line is skipped; the one command from the repo root; the files opened are exactly the six tables; no data literals in the source | temporary folders, a `Path.open` spy, a grep |
 
-All 62 pass on Python 3.13.7 and on 3.9.6 (`/usr/bin/python3`).
+All 106 pass on Python 3.13.7 and on 3.9.6 (`/usr/bin/python3`).
 
 ---
 
@@ -911,6 +1001,47 @@ Measured on 13 Dec 2026 on an Apple M2 (16 GiB RAM, macOS 26.5.1, Python 3.13.7)
   absolute times are pessimistic. An earlier partial run measured 2.67 s (baseline) and 0.19 s
   (entry) for 1,000 people. The ratios are the meaningful part.
 
+## F5. Random changed datasets (`scripts/fuzz.py`)
+
+**The question it answers:** "will it hold up on data we haven't seen?" The checker can grade only
+the two datasets we were given. So we make new ones and check the entry against the baseline,
+which is independent code.
+
+**How a round works:**
+1. Copy the pilot and pick random riders who ask questions (80 or 200 per round).
+2. Change 2 to 6 of each rider's records, aimed at the rules' edges:
+   - times set exactly at the question minute, or one minute either side, and open-ended
+     windows;
+   - the same instant written in another time zone (`+05:30`, `+00:00`, `Z`, `-04:00`,
+     `+09:00`);
+   - tied pass numbers and send times;
+   - near-miss ticket lines (`Pass 07`, double spaces, lowercase `pass`, a trailing space,
+     another day);
+   - sender spellings;
+   - addresses moved to another person or shared by two;
+   - inactive staff rows;
+   - tied revisions, drafts, swapped kinds, other gates, rows cut off when posted, other days and
+     trips;
+   - note windows and ties, and logins in other capitals or with spaces.
+3. Run both solvers and compare all four groups for every question.
+
+*How to read the result:*
+
+| run | rounds | questions compared | answers changed per round | disagreements |
+|---|---:|---:|---:|---:|
+| seed 1, 80 riders per round | 40 | 44,520 | about 400–600 of 1,113 | 0 |
+| seed 2, 200 riders per round | 40 | 44,520 | about 900 of 1,113 | 0 |
+
+- "Answers changed per round" is measured against the real pilot answers, sampled on two rounds of
+  each run. It shows the random changes really reach the rules; otherwise agreement would mean
+  little.
+- **Before the final run it found one real difference.** The entry lowercased `status` and
+  `kind`, so a sheet marked `"Approved"` gave a gate; the baseline required exactly `approved`.
+  The entry now matches exactly (G16), and `tests/test_decision.py` pins this down. That test
+  file also runs one random round on every test run.
+- **What it can't catch:** a rule both programs read the same wrong way, or a bug in the time
+  parser they share. Only the organisers' checker can judge those (part H).
+
 ---
 
 # G · Design decisions and the alternatives that lost
@@ -939,6 +1070,9 @@ Each row is a ready answer to "why didn't you just …?".
 | G13 | measuring memory | one bench process | **one wrapper process per measurement** | the RUSAGE_CHILDREN max-so-far trap |
 | G14 | baseline | reuse the entry's rules | **independent code** | an honest speed comparison *and* a cross-check of the rules |
 | G15 | damaged input | crash | **skip the line and warn** | one bad line must not sink 11,000 answers |
+| G16 | dispatch `kind` / `status` spelling | ignore case | **exact match only** | GUIDE makes only login addresses case-insensitive; only an exact `approved` / `confirmed` may authorise a gate. Found by the random-dataset check (F5) |
+| G17 | Gemini key | no model at all, or a model per question | **model for language only, behind `--llm`** | answers stay exact, free and offline; non-English riders still get understood; masked templates and a cache make the cost flat (4 calls for a whole Hindi outbox) |
+| G18 | explaining answers over time | one answer per question | **a timeline through the same `answer_as`, with causes** | shows *why* the answer changes; it can't disagree with the answers file; privacy is judged against the view's "now" |
 
 ---
 
@@ -947,6 +1081,8 @@ Each row is a ready answer to "why didn't you just …?".
 - **Conflicting duplicates** are refused rather than resolved. A person must say which version is
   true; the resolution then arrives as an event.
 - **The recipient-activity reading (G8)** should be confirmed with the organisers.
+- **Exact `status` and `kind` (G16)** is also a reading: if the organisers meant "Approved" to count,
+  those rows would be missed. The given data is all lowercase, so it can't tell.
 - **Shared mailboxes** (13 pilot, 125 rollout) get no answer. They should be split.
 - **A disputed ticket nulls the whole passage**, which is conservative: it may hide a valid pass
   that would have won anyway.
@@ -1010,6 +1146,27 @@ Each row is a ready answer to "why didn't you just …?".
     - A 09:00 fan-out with a priority lane for app users.
     - A desk console for disputes and unconfirmed trips.
     - Asking the organisers about G8.
+19. **"Will it work on our hidden data?"** Nobody can promise that for unseen data, but here's
+    the evidence:
+    - nothing data-specific is in the code (a test greps for it);
+    - five changed cases give the expected answers;
+    - 80 random changed datasets (89,040 questions) give the same answers as an independently
+      written baseline.
+
+    The remaining risk is in readings GUIDE leaves open, listed in part H.
+20. **"Did you use the Gemini key?"** Yes, but only for language, behind `--llm`.
+    - It reads a non-English question and translates the reply.
+    - The facts are decided by the rules first, and the model only ever sees masked templates.
+    - On the kit's data it makes 0 calls. With every 09:00 question turned into Hindi, the whole
+      outbox takes 4 calls, for 980 riders and for 9,800 alike.
+    - A wrong translation is detected and replaced by English.
+21. **"Why did Mira's answer change at 08:52?"** Run `python3 -m chief timeline … --login
+    mira.sen@tamarind.example`, or drag the page to 08:52.
+    - Sheet rev 5 (Gate 7) was posted at 08:52.
+    - The rev 4 confirmation's access ended at the same minute.
+    - With a sheet and no agreeing confirmation, the rule is "ask the desk".
+
+    At 08:53, confirmation rev 5 agrees, so she's sent to Gate 7.
 
 ---
 

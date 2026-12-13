@@ -6,7 +6,8 @@ Spec: `~/Downloads/WorkElate-Both-Participants/Mira/` (GUIDE.md wins over this f
 
 ## Hard rules
 - Python 3.9+, standard library only. No pip installs, no network, no LLM calls in the answer path.
-  No 3.10+ syntax.
+  No 3.10+ syntax. The one exception is the opt-in `--llm` language layer (`chief/language.py`,
+  explain and actions only): it may translate wording, never decide a fact, and `run` never loads it.
 - The package `chief/` sits at the repo root: `python3 -m chief run <folder>` must work with no setup.
 - Inputs come only from the folder passed on the command line. Never read `checks.jsonl`. The
   checker is the only judge.

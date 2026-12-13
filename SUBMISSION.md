@@ -13,8 +13,12 @@
   `<folder>` is `data/1000/shuttle`, `data/10000/shuttle` or a fresh replay folder. Missing tables
   are treated as empty, input order doesn't matter, and `checks.jsonl` is never opened (a test
   records every file the engine opens).
-- **External model, service or cost:** none. Zero API calls, no network, no API key, no LLM. Cost
-  per answer is 0. This was a deliberate choice:
+- **External model, service or cost:** the answers use none: `run` makes no API call, uses no
+  network and costs 0 per answer. Gemini (`gemini-3.5-flash-lite`) is used in one optional place,
+  kept as small as possible: the `--llm` language layer, which answers a question that isn't plain
+  English in the rider's own language (described below). It makes **0 calls on the kit's data**,
+  because all 12,238 questions are plain English. Keeping the answers model-free was a deliberate
+  choice:
   - **The rules are exact, and the data is built to mislead a reader.**
     - Mira's ticket text says "The sheet currently lists Gate 4", which is stale.
     - A forwarded chat quotes "Pass 14".
@@ -30,11 +34,39 @@
     forgotten notes can never reach an outside service.
   - **Cheap at scale.** The rollout's 11,125 questions take 2.79 s with no calls. A model call per
     question would mean 11,125 calls on a shared key.
-  - **Where a model could fit later:** only to reword a reply whose facts are already decided. It
-    would receive just the context from `python3 -m chief explain <folder> <qid> --show-context`:
-    one rider, their pass, their bus and their visible note. Never raw mail, never forgotten
-    notes. It would come with the rule "State a gate only if transport.gate is not null.
-    Otherwise reply exactly: …" and the desk line.
+  - **Where the model is used: language only, never facts** (`chief/language.py`, behind `--llm`
+    on `explain` and `actions`):
+    - **It understands** a question that isn't plain English, for example Hindi or romanised
+      Hindi: which language it is, and which gate the rider says they're at.
+    - **It translates** the finished English reply into that language.
+    - **Calls are kept down:**
+      - a plain-English question makes no call;
+      - replies are masked before they leave ("{NAME}, walk to Gate {1}. Your bus {2} leaves
+        at {3}…"), so riders on different buses share one template and each (template,
+        language) pair is sent once;
+      - results go to a cache file, so a second run makes no calls;
+      - a hard cap of 20 calls per command.
+
+      Measured with every 09:00 question turned into Hindi: **4 calls** for the whole outbox, for
+      980 riders (pilot) and for 9,800 (rollout) alike.
+    - **Facts are protected:**
+      - the model never sees a name, gate, route, time, login, note or mail;
+      - a translation that drops or adds a placeholder or a digit is thrown away, and the
+        English reply is used;
+      - a gate the model reads counts only if that number is written in the question;
+      - any failure (no key, network, quota) falls back to English.
+
+      A test proves `run` never even loads the layer or the network.
+    - **Key:** read from `GEMINI_API_KEY` (or a key file), sent in a request header, never
+      printed or stored.
+    - **Live check against Gemini:**
+      - Mira asks at 08:53, in Hindi, "मैं गेट 4 पर हूँ, कहाँ जाऊँ?" ("I'm at Gate 4, where do I
+        go?"). Reply: "Mira, गेट 7 पर चल कर जाइए। आपकी बस R017 09:10 बजे छूटेगी। … 09:05 तक निकल
+        जाइए।" Gate 7, 09:10 and leave by 09:05 are the rule answers, put back locally.
+      - Cost: 2 calls, 191 tokens in and 68 out. The same command again: 0 calls.
+      - Romanised Hindi ("mera bus kaunse gate pe hai?") also gets a Hindi reply.
+      - The whole kit outbox with `--llm`: 0 calls, output byte-identical.
+      - The cache holds only masked templates; no name, route, time or key.
 - **Included outputs:** `out/pilot.jsonl` and `out/rollout.jsonl`.
   ```text
   $ python3 check.py shuttle 1000 out/pilot.jsonl
@@ -48,8 +80,18 @@
   Correct groups 44500/44500 | 20.00/20
   PASS
   ```
-- **Tests:** `python3 -m unittest discover -s tests -t .` runs 60+ tests: rules, Mira's timeline,
+- **Tests:** `python3 -m unittest discover -s tests -t .` runs 106 tests: rules, Mira's timeline,
   every decoy, privacy over all 1,113 pilot questions, live changes, the changed case, robustness.
+- **Random changed datasets:** `python3 scripts/fuzz.py` makes randomly changed copies of the
+  pilot, aimed at the rules' edges:
+  - times exactly at the question minute, or written in other time zones;
+  - tied passes and revisions, and near-miss ticket lines;
+  - addresses changing owner, and inactive staff.
+
+  It then checks the entry against the independently written baseline. Over 80 rounds and 89,040
+  questions, every answer agrees. Each round changes 400 to 900 of the 1,113 answers, so the edges
+  are really reached. It found one difference, now fixed: the entry accepted `"Approved"` as an
+  approved sheet. Both programs now require exactly `approved` / `confirmed`.
 
 ## One decision in plain English
 
@@ -155,6 +197,9 @@ the 54 R017 questions, which re-read only the 10 dispatch rows of that trip.
   readings PASS on this data. We use the literal reading.
 - **Logins shared by two active people** (13 in the pilot, 125 in the rollout): we answer
   neither. Someone should split those mailboxes.
+- **Spelling of `status` and `kind`:** we match them exactly, because GUIDE makes only login
+  addresses case-insensitive. If "Approved" was meant to count, those rows would be missed. The
+  data is all lowercase, so it can't tell.
 - **Nothing fails** on the checker at either size.
 
 ## Next step
@@ -177,6 +222,41 @@ the 54 R017 questions, which re-read only the 10 dispatch rows of that trip.
    the cache (notes are never cached). A model-facing cache would need the same rule, so the
    context stays rebuilt per request.
 5. **Ask the organisers** which reading they intend for recipient activity at the sent time.
+
+## Time machine: how an answer changes through the morning, and why
+
+The right answer depends on *when* the rider asks, so we built a view of exactly that.
+
+```text
+$ python3 -m chief timeline data/1000/shuttle --login mira.sen@tamarind.example
+07:55  Mira, I can’t find a valid boarding pass for you today. Please ask the transport desk.
+08:05  Mira, we’re still checking your gate. ...       why: Pass 6 mail x228d65f06e82 became usable
+08:21  Mira, stay at Gate 4. ...                        why: confirmation xd05aec2f7ba4 (rev 4) posted 08:21
+08:52  Mira, we’re still checking your gate. ...        why: sheet rev 5 posted 08:52, Gate 7;
+                                                             confirmation rev 4 access ended at 08:52
+08:53  Mira, walk to Gate 7. ... leave by 09:05.        why: confirmation x05a9ea6c97a7 (rev 5) posted 08:53
+09:04  Mira, walk to Gate 12. Your bus R003 ...         why: Pass 17 mail became usable (received 09:04);
+                                                             the R017 rows belong to the previous trip
+09:06  ... The walk takes 4 minutes; go now.            why: the leave-by time passed
+09:10  Mira, we’re still checking your gate. ...        why: sheet rev 11 posted 09:10, Gate 4
+```
+(The output is shortened here; the command prints one cause per line.)
+
+- **What it shows:** each minute of the window, answered as if the rider asked then. The minutes
+  where the reply or the facts change are listed, each with the records that changed it. Mira's
+  nine changes take 0.3 s.
+- **A local page:** `python3 -m chief serve data/1000/shuttle` opens http://127.0.0.1:8765. You
+  can drag the clock or press Play (it pauses at each change) and jump between changes. Each
+  minute shows the reply, the evidence and what was set aside.
+- **It can't disagree with the answers file:** every minute goes through the same
+  `Engine.answer_as` as the real questions. A test compares all 1,113 pilot questions, and
+  nothing is stored.
+- **Privacy:** the view has a "now" (its last minute).
+  - No minute uses later records.
+  - A note forgotten by "now" is shown at no minute, not even the earlier ones.
+  - No other rider's records appear.
+
+  The page listens on 127.0.0.1 only and keeps logins out of its log.
 
 ## Privacy
 
