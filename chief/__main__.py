@@ -72,11 +72,21 @@ def cmd_replay(args):
         len(recomputed), len(engine.ix.questions), update_ms, base_seconds))
     for f in engine.store.forgets:
         print("forget applied to a note (content never logged)")
+    groups_changed = {}
     for qid, old, new in changed:
+        for group in ("identity", "passage", "decision", "note"):
+            if (None if old is None else old.get(group)) != new.get(group):
+                groups_changed[group] = groups_changed.get(group, 0) + 1
+    if changed:
+        print("%d answer(s) changed: %s" % (len(changed), ", ".join(
+            "%s %d" % (g, n) for g, n in sorted(groups_changed.items()))))
+    for qid, old, new in changed[:args.show]:
         for group in ("identity", "passage", "decision", "note"):
             before = None if old is None else old.get(group)
             if before != new.get(group):
                 print("changed %s %s: %s" % (qid, group, _describe_change(group, before, new.get(group))))
+    if len(changed) > args.show:
+        print("... %d more (use --show N)" % (len(changed) - args.show))
     if not changed:
         print("no answer changed")
     if args.json:
@@ -120,6 +130,7 @@ def main(argv=None):
     rep.add_argument("folder", type=Path)
     rep.add_argument("--events", type=Path, required=True)
     rep.add_argument("--json", action="store_true", help="also print a timing summary as JSON")
+    rep.add_argument("--show", type=int, default=3, help="how many changed answers to print (default 3)")
     rep.set_defaults(func=cmd_replay)
     act = sub.add_parser("actions", help="simulated outbox for the 9:00 update (sends nothing)")
     act.add_argument("folder", type=Path)
