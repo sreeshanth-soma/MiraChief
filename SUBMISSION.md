@@ -13,7 +13,28 @@
   `<folder>` is `data/1000/shuttle`, `data/10000/shuttle` or a fresh replay folder. Missing tables
   are treated as empty, input order doesn't matter, and `checks.jsonl` is never opened (a test
   records every file the engine opens).
-- **External model, service or cost:** none. No network, no API key, no LLM. Cost per answer is 0.
+- **External model, service or cost:** none. Zero API calls, no network, no API key, no LLM. Cost
+  per answer is 0. This was a deliberate choice:
+  - **The rules are exact, and the data is built to mislead a reader.**
+    - Mira's ticket text says "The sheet currently lists Gate 4", which is stale.
+    - A forwarded chat quotes "Pass 14".
+    - A decoy sender, `tickets@tamarind-ops.example`, sends passes.
+    - Times mix offsets: `03:23+00:00` is after 08:52 in India.
+
+    Code applies the GUIDE rules the same way every time. A model reading the text would
+    sometimes take the bait.
+  - **Repeatable, and runs anywhere.** The same input gives byte-identical output on every run,
+    on Python 3.9 and 3.13, at both sizes. It runs offline, so a changed case can be run at any
+    time, with no shared key, rate limit or expiry.
+  - **Private by default.** No rider record leaves the machine, so other riders' mail and
+    forgotten notes can never reach an outside service.
+  - **Cheap at scale.** The rollout's 11,125 questions take 2.79 s with no calls. A model call per
+    question would mean 11,125 calls on a shared key.
+  - **Where a model could fit later:** only to reword a reply whose facts are already decided. It
+    would receive just the context from `python3 -m chief explain <folder> <qid> --show-context`:
+    one rider, their pass, their bus and their visible note. Never raw mail, never forgotten
+    notes. It would come with the rule "State a gate only if transport.gate is not null.
+    Otherwise reply exactly: …" and the desk line.
 - **Included outputs:** `out/pilot.jsonl` and `out/rollout.jsonl`.
   ```text
   $ python3 check.py shuttle 1000 out/pilot.jsonl
