@@ -73,8 +73,9 @@ def machine():
     cpu = sysctl("machdep.cpu.brand_string") or platform.processor()
     mem = sysctl("hw.memsize")
     mem = "%d GiB RAM" % (int(mem) // 2 ** 30) if mem.isdigit() else ""
-    return "%s, %s, %s %s, Python %s" % (cpu, mem, platform.system(), platform.mac_ver()[0] or platform.release(),
-                                        platform.python_version())
+    mac = platform.mac_ver()[0]
+    system = ("macOS " + mac) if mac else ("%s %s" % (platform.system(), platform.release()))
+    return "%s, %s, %s, Python %s" % (cpu, mem, system, platform.python_version())
 
 
 def main():
