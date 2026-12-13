@@ -3,249 +3,372 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mira Chief · Time machine</title>
+<title>Chief · Time machine</title>
 <style>
   :root {
-    --bg: #f5f6f4; --card: #ffffff; --ink: #1c2321; --muted: #5f6b67; --line: #dfe3df;
-    --accent: #0f6e5f; --accent-soft: #e3f1ee; --warn: #9a5b00; --warn-soft: #fbf0dc;
-    --stop: #8a2c2c; --stop-soft: #f7e4e2; --mark: #c96f00;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --bg: #f4f5f7; --card: #ffffff; --ink: #111827; --ink-2: #374151; --muted: #6b7280; --faint: #9ca3af;
+    --line: #e5e7eb; --line-2: #eef0f3;
+    --ok: #0f766e; --ok-band: #14b8a6;
+    --warn: #b45309; --warn-bg: #fdf3e3; --warn-band: #f59e0b;
+    --stop: #b91c1c; --stop-band: #d1d5db;
+    --focus: #2563eb;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(17, 24, 39, .04), 0 4px 16px rgba(17, 24, 39, .05);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
-  header { padding: 22px 32px 6px; }
-  header h1 { margin: 0; font-size: 21px; letter-spacing: -0.01em; }
-  header p { margin: 2px 0 0; color: var(--muted); }
-  form { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; padding: 12px 32px 18px; }
-  label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 4px; }
-  input[type=text] { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
-                     background: var(--card); color: var(--ink); }
-  #login { width: 300px; } #ask { width: 340px; }
-  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--accent);
-           background: var(--accent); color: #fff; cursor: pointer; }
-  button.ghost { background: var(--card); color: var(--accent); }
-  button:disabled { opacity: .45; cursor: default; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 0 32px 24px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
-  .stack > * + * { margin-top: 14px; }
-  h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase;
-       letter-spacing: .04em; }
-  .clock-row { display: flex; align-items: center; gap: 14px; }
-  #clock { font: 600 42px/1 var(--mono); letter-spacing: -0.02em; }
-  #clock small { font: 13px var(--mono); color: var(--muted); margin-left: 6px; }
-  .spacer { flex: 1; }
-  .track { position: relative; margin-top: 14px; }
-  #marks { position: relative; height: 14px; margin: 0 8px; }
-  #marks button { position: absolute; top: 0; width: 10px; height: 10px; padding: 0; margin-left: -5px;
-                  border-radius: 50%; border: 2px solid var(--card); background: var(--mark); }
-  #marks button.on { background: var(--accent); }
-  input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 0; }
-  .ends { display: flex; justify-content: space-between; font: 12px var(--mono); color: var(--muted); }
-  #status { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 13px; }
-  .ok { background: var(--accent-soft); color: var(--accent); }
-  .warn { background: var(--warn-soft); color: var(--warn); }
-  .stop { background: var(--stop-soft); color: var(--stop); }
-  #reply { font-size: 21px; line-height: 1.4; margin: 10px 0 0; }
-  #why li, #unused li, #mistakes li { margin: 4px 0; }
-  ul { margin: 0; padding-left: 18px; }
-  .flash { animation: flash 1.2s ease-out; }
-  @keyframes flash { from { background: var(--warn-soft); } to { background: var(--card); } }
-  table { width: 100%; border-collapse: collapse; }
-  td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
-  td:first-child { width: 80px; color: var(--muted); font-size: 13px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  #changes { list-style: none; padding: 0; margin: 0; }
-  #changes li { padding: 8px 10px; border-radius: 8px; cursor: pointer; display: grid;
-                grid-template-columns: 46px 1fr; gap: 8px; font-size: 13px; }
-  #changes li:hover { background: var(--bg); }
-  #changes li.on { background: var(--accent-soft); }
-  #changes b { font: 600 13px var(--mono); }
-  .muted { color: var(--muted); }
-  .id { font-family: var(--mono); font-size: 12.5px; }
-  footer { padding: 0 32px 28px; color: var(--muted); font-size: 13px; }
-  #error { color: var(--stop); padding: 0 32px 10px; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .grid2 { grid-template-columns: 1fr; } }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased;
+         font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
+
+  .bar { background: var(--card); border-bottom: 1px solid var(--line); }
+  .bar .wrap { display: flex; align-items: center; height: 60px; gap: 12px; }
+  .logo { width: 30px; height: 30px; border-radius: 9px; background: var(--ink); color: #fff;
+          display: grid; place-items: center; font-weight: 700; font-size: 15px; }
+  .brand b { font-size: 15px; } .brand span { color: var(--muted); margin-left: 8px; font-size: 14px; }
+  .bar .meta { margin-left: auto; color: var(--muted); font-size: 13px; }
+
+  .search { display: flex; gap: 10px; padding: 22px 0 18px; }
+  .field { display: flex; align-items: center; background: var(--card); border: 1px solid var(--line);
+           border-radius: 12px; height: 48px; padding: 0 14px; gap: 10px; box-shadow: var(--shadow);
+           transition: border-color .15s, box-shadow .15s; }
+  .field:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px rgba(37, 99, 235, .12); }
+  .field .k { font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .field input { border: 0; outline: 0; background: transparent; font: inherit; color: var(--ink);
+                 width: 100%; height: 100%; }
+  .field.rider { flex: 1 1 38%; } .field.ask { flex: 1 1 46%; }
+  .btn { font: inherit; font-weight: 600; height: 48px; padding: 0 20px; border-radius: 12px; cursor: pointer;
+         border: 1px solid var(--ink); background: var(--ink); color: #fff; white-space: nowrap; }
+  .btn:hover { background: #1f2937; }
+
+  #error { color: var(--stop); font-size: 14px; }
+  #error:not(:empty) { padding: 0 0 14px; }
+
+  .empty { background: var(--card); border: 1px dashed var(--line); border-radius: var(--radius);
+           padding: 44px; text-align: center; color: var(--muted); }
+  .empty h2 { color: var(--ink); font-size: 20px; margin: 0 0 6px; }
+  .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  .chip { font: 13px var(--mono); border: 1px solid var(--line); background: var(--bg); border-radius: 999px;
+          padding: 6px 12px; cursor: pointer; color: var(--ink-2); }
+  .chip:hover { border-color: var(--ink-2); }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+  .hero { display: grid; grid-template-columns: 1fr auto; gap: 24px; padding: 26px 28px 26px 32px;
+          position: relative; overflow: hidden; }
+  .hero::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--tone-band, var(--line)); }
+  .hero .clock { font-size: 14px; font-weight: 500; color: var(--muted); }
+  .hero .clock b { font: 600 15px var(--mono); color: var(--ink); }
+  .status { font-size: 46px; font-weight: 700; letter-spacing: -.025em; line-height: 1.1; margin: 6px 0 10px;
+            color: var(--tone, var(--ink)); }
+  .reply { font-size: 18px; color: var(--ink-2); margin: 0; max-width: 760px; }
+  .controls { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+  .icon { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); background: var(--card);
+          font-size: 20px; line-height: 1; cursor: pointer; color: var(--ink); }
+  .icon:hover { border-color: var(--ink-2); }
+  .icon.main { width: auto; padding: 0 20px; border-radius: 999px; background: var(--ink); color: #fff;
+               border-color: var(--ink); font: 600 14px/1 -apple-system, BlinkMacSystemFont, sans-serif; }
+  .keys { margin-top: 12px; color: var(--muted); font-size: 12px; text-align: right; }
+  kbd { font: 11px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px;
+        padding: 1px 5px; background: var(--bg); color: var(--ink-2); }
+
+  .morning { margin-top: 16px; padding: 18px 28px 12px; }
+  .morning .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; gap: 12px; flex-wrap: wrap; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .band { position: relative; height: 46px; border-radius: 10px; background: var(--line-2);
+          cursor: pointer; touch-action: none; user-select: none; }
+  .seg { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+         font-size: 12px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden;
+         border-right: 2px solid var(--card); }
+  .seg:first-child { border-radius: 10px 0 0 10px; }
+  .seg.last { border-radius: 0 10px 10px 0; border-right: 0; }
+  .seg.ok { background: var(--ok-band); } .seg.warn { background: var(--warn-band); }
+  .seg.stop { background: var(--stop-band); color: var(--ink-2); }
+  .notch { position: absolute; bottom: 0; width: 2px; height: 10px; background: rgba(255,255,255,.95); margin-left: -1px; }
+  .playhead { position: absolute; top: -6px; bottom: -6px; width: 2px; background: var(--ink); margin-left: -1px;
+              pointer-events: none; transition: left .12s ease-out; }
+  .playhead::before { content: ""; position: absolute; top: -5px; left: -6px; width: 14px; height: 14px;
+                      border-radius: 50%; background: var(--ink); border: 3px solid var(--card); box-sizing: border-box; }
+  .ticks { position: relative; height: 22px; margin-top: 8px; font: 11px var(--mono); color: var(--faint); }
+  .ticks span { position: absolute; transform: translateX(-50%); }
+
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; margin-top: 16px; align-items: start; }
+  .panel { padding: 22px 26px; }
+  .panel + .panel { margin-top: 16px; }
+  .panel h3 { font-size: 21px; margin: 6px 0 10px; letter-spacing: -.01em; }
+  .why { list-style: none; padding: 0; margin: 0; }
+  .why li { padding: 6px 0 6px 20px; position: relative; color: var(--ink-2); }
+  .why li::before { content: ""; position: absolute; left: 3px; top: 14px; width: 7px; height: 7px; border-radius: 50%;
+                    background: var(--tone-band, var(--faint)); }
+  .facts { margin: 10px 0 0; display: grid; grid-template-columns: 80px 1fr; }
+  .facts dt, .facts dd { margin: 0; padding: 10px 0; border-top: 1px solid var(--line-2); }
+  .facts dt { color: var(--muted); font-size: 13px; padding-top: 11px; }
+  .trap { margin-top: 16px; background: var(--warn-bg); border-radius: 10px; padding: 12px 14px; font-size: 14px; color: #7c4a03; }
+  .trap b { display: block; margin-bottom: 2px; }
+  .trap ul { margin: 0; padding-left: 18px; }
+  details { margin-top: 14px; border-top: 1px solid var(--line-2); padding-top: 10px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 13px; font-weight: 600; }
+  summary:hover { color: var(--ink); }
+  .tech { font: 12.5px/1.6 var(--mono); color: var(--ink-2); padding-left: 18px; margin: 10px 0 0; }
+  .tech li { margin: 3px 0; }
+  details h4 { font-size: 12px; color: var(--muted); margin: 14px 0 0; text-transform: uppercase; letter-spacing: .05em; }
+
+  .list { padding: 20px 10px 10px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+  .list .eyebrow { padding: 0 14px 8px; }
+  .changes { list-style: none; margin: 0; padding: 0; }
+  .changes li { display: grid; grid-template-columns: 50px 12px 1fr; gap: 8px; align-items: start;
+                padding: 10px 14px; border-radius: 10px; cursor: pointer; }
+  .changes li:hover { background: var(--bg); }
+  .changes li.on { background: var(--bg); box-shadow: inset 3px 0 0 var(--ink); }
+  .changes time { font: 600 13px var(--mono); color: var(--ink-2); padding-top: 1px; }
+  .changes .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 7px; }
+  .changes .h { font-size: 14px; font-weight: 600; color: var(--ink); line-height: 1.4; }
+  .changes .s { font-size: 12px; color: var(--muted); }
+  .dot.ok { background: var(--ok-band); } .dot.warn { background: var(--warn-band); } .dot.stop { background: var(--faint); }
+  .privacy { color: var(--muted); font-size: 12.5px; margin: 18px 0 40px; max-width: 900px; }
+
+  .flash { animation: flash .9s ease-out; }
+  @keyframes flash { from { background: #fffbeb; } to { background: var(--card); } }
+  @media (max-width: 1000px) {
+    .cols { grid-template-columns: 1fr; } .list { position: static; max-height: none; }
+    .hero { grid-template-columns: 1fr; } .controls { justify-content: flex-start; } .keys { text-align: left; }
+    .search { flex-wrap: wrap; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Mira Chief · Time machine</h1>
-  <p>Drag the clock to see what Chief would tell a rider at any minute of the morning, and which record changed it.</p>
-</header>
-<form id="form">
-  <label>Rider login <input type="text" id="login" list="riders" placeholder="name@company.example" autocomplete="off"></label>
-  <label>Their question <input type="text" id="ask" placeholder="their own question, or type one in any language"></label>
-  <button type="submit">Show timeline</button>
-  <datalist id="riders"></datalist>
-</form>
-<div id="error" role="alert"></div>
-<main id="app" hidden>
-  <div class="stack">
-    <section class="card">
-      <div class="clock-row">
-        <div id="clock">--:--<small>India time</small></div>
-        <span id="status"></span>
-        <div class="spacer"></div>
-        <button type="button" class="ghost" id="prev" title="Previous change">◀ change</button>
-        <button type="button" id="play">▶ To next change</button>
-        <button type="button" class="ghost" id="next" title="Next change">change ▶</button>
-      </div>
-      <div class="track">
-        <div id="marks"></div>
-        <input type="range" id="slider" min="0" max="0" value="0" aria-label="Time">
-        <div class="ends"><span id="from"></span><span id="to"></span></div>
-      </div>
-      <div class="muted" style="font-size:12px;margin-top:4px">Space: run to the next change · ← →: previous / next change · drag for any minute</div>
-      <p id="reply"></p>
-    </section>
-    <section class="card" id="whycard">
-      <h2 id="whytitle">What changed</h2>
-      <ul id="why"></ul>
-    </section>
-    <section class="card">
-      <h2>Evidence at this minute</h2>
-      <table id="evidence"></table>
-    </section>
-    <div class="grid2">
-      <section class="card"><h2>Set aside at this minute</h2><ul id="unused"></ul></section>
-      <section class="card"><h2>Tempting mistake</h2><ul id="mistakes"></ul></section>
-    </div>
+<header class="bar">
+  <div class="wrap">
+    <div class="logo">C</div>
+    <div class="brand"><b>Chief</b><span>Time machine</span></div>
+    <div class="meta" id="meta">Replay any rider's morning, minute by minute</div>
   </div>
-  <aside class="card">
-    <h2 id="changestitle">Changes</h2>
-    <ul id="changes"></ul>
-  </aside>
-</main>
-<footer id="footer"></footer>
+</header>
+
+<div class="wrap">
+  <form class="search" id="form" autocomplete="off">
+    <label class="field rider"><span class="k">Rider</span>
+      <input id="login" list="riders" placeholder="Search a login, e.g. name@company.example"></label>
+    <label class="field ask"><span class="k">Asks</span>
+      <input id="ask" placeholder="Their own question, or type one, e.g. “I’m at Gate 2”"></label>
+    <button class="btn" type="submit">Replay morning</button>
+    <datalist id="riders"></datalist>
+  </form>
+  <div id="error" role="alert"></div>
+
+  <div class="empty" id="empty">
+    <h2>Replay a rider's morning</h2>
+    <div>See what Chief would tell them at any minute, and exactly which record changed the answer.</div>
+    <div class="chips" id="examples"></div>
+  </div>
+
+  <main id="app" hidden>
+    <section class="card hero" id="hero">
+      <div>
+        <div class="clock">At <b id="clock">--:--</b> India time, Chief says</div>
+        <div class="status" id="status"></div>
+        <p class="reply" id="reply"></p>
+      </div>
+      <div>
+        <div class="controls">
+          <button class="icon" id="prev" type="button" title="Previous change">‹</button>
+          <button class="icon main" id="next" type="button" title="Next change (Space)">Next change ›</button>
+        </div>
+        <div class="keys"><kbd>Space</kbd> next change · <kbd>←</kbd> <kbd>→</kbd> one minute</div>
+      </div>
+    </section>
+
+    <section class="card morning">
+      <div class="head">
+        <div class="eyebrow">The morning</div>
+        <div class="legend"><span><i style="background:var(--ok-band)"></i>Gate confirmed</span>
+          <span><i style="background:var(--warn-band)"></i>Ask the desk</span>
+          <span><i style="background:var(--stop-band)"></i>No pass</span>
+          <span>· click or drag to move the clock</span></div>
+      </div>
+      <div class="band" id="band"><div class="playhead" id="playhead"></div></div>
+      <div class="ticks" id="ticks"></div>
+    </section>
+
+    <div class="cols">
+      <div>
+        <section class="card panel" id="whycard">
+          <div class="eyebrow" id="whyat"></div>
+          <h3 id="headline"></h3>
+          <ul class="why" id="why"></ul>
+          <details><summary>Records behind this change</summary><ul class="tech" id="causes"></ul></details>
+        </section>
+        <section class="card panel">
+          <div class="eyebrow">What Chief knows at <span id="knowat"></span></div>
+          <dl class="facts" id="summary"></dl>
+          <div class="trap" id="trap" hidden><b>Trap avoided</b><ul id="mistakes"></ul></div>
+          <details><summary>Full proof, record by record</summary>
+            <ul class="tech" id="evidence"></ul>
+            <h4>Set aside at this minute</h4><ul class="tech" id="unused"></ul>
+          </details>
+        </section>
+      </div>
+      <aside class="card list">
+        <div class="eyebrow" id="nchanges">The morning</div>
+        <ol class="changes" id="changes"></ol>
+      </aside>
+    </div>
+    <p class="privacy" id="footer"></p>
+  </main>
+</div>
+
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-let data = null, playing = null;
+const TONE = {
+  ok: ["var(--ok)", "var(--ok-band)"], warn: ["var(--warn)", "var(--warn-band)"], stop: ["var(--stop)", "var(--faint)"],
+};
+let data = null, current = 0;
 
 function el(tag, text, cls) {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (cls) node.className = cls;
-  return node;
+  const n = document.createElement(tag);
+  if (text !== undefined && text !== null) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
 }
-function fill(list, items, empty) {
-  list.replaceChildren(...(items.length ? items : [empty]).map((t) => el("li", t, items.length ? "" : "muted")));
+function fill(node, items, empty) {
+  node.replaceChildren(...(items.length ? items : [empty]).map((t) => el("li", t)));
 }
-function status(p) {
-  const f = p.facts;
-  if (!f.identity) return ["Login not matched", "stop"];
-  if (!f.passage) return ["No valid pass", "stop"];
-  if (f.passage.trip === null || f.passage.trip === undefined) return ["Pass cancelled", "stop"];
-  if (f.decision && f.decision.gate !== null && f.decision.gate !== undefined) return ["Gate " + f.decision.gate, "ok"];
-  return ["Ask the desk", "warn"];
-}
-function lastChangeAt(i) {
-  let k = 0;
-  for (const c of data.changes) if (c <= i) k = c;
-  return k;
-}
+function lastChange(i) { let k = 0; for (const c of data.changes) if (c <= i) k = c; return k; }
+
 function show(i, flash) {
-  const p = data.points[i];
-  $("slider").value = i;
-  $("clock").firstChild.textContent = p.t;
-  const [label, cls] = status(p);
-  $("status").textContent = label; $("status").className = cls;
+  i = Math.max(0, Math.min(data.points.length - 1, i));
+  current = i;
+  const p = data.points[i], tone = TONE[p.status.tone];
+  document.documentElement.style.setProperty("--tone", tone[0]);
+  document.documentElement.style.setProperty("--tone-band", tone[1]);
+  $("clock").textContent = p.t;
+  $("status").textContent = p.status.label;
   $("reply").textContent = p.reply;
-  const c = lastChangeAt(i), cp = data.points[c];
-  $("whytitle").textContent = c === 0 ? "At the start of the window (" + cp.t + ")" : "What changed at " + cp.t;
-  fill($("why"), cp.causes, "nothing");
-  if (flash && p.change) { $("whycard").classList.remove("flash"); void $("whycard").offsetWidth; $("whycard").classList.add("flash"); }
-  $("evidence").replaceChildren(...p.evidence.map(([k, v]) => {
-    const tr = el("tr"); tr.append(el("td", k), el("td", v)); return tr;
-  }));
+  $("playhead").style.left = ((i + 0.5) / data.points.length) * 100 + "%";
+
+  const c = lastChange(i), cp = data.points[c];
+  $("whyat").textContent = c === 0 ? "At the start (" + cp.t + ")" : "What changed at " + cp.t;
+  $("headline").textContent = cp.headline;
+  fill($("why"), c === 0 ? [] : cp.why, "This is how things stood when the window opened.");
+  fill($("causes"), cp.causes, "—");
+  if (flash && p.change) { const w = $("whycard"); w.classList.remove("flash"); void w.offsetWidth; w.classList.add("flash"); }
+
+  $("knowat").textContent = p.t;
+  $("summary").replaceChildren(...p.summary.flatMap(([k, v]) => [el("dt", k), el("dd", v)]));
+  $("trap").hidden = !p.mistakes.length;
+  fill($("mistakes"), p.mistakes, "");
+  fill($("evidence"), p.evidence.map(([k, v]) => k + ": " + v), "—");
   fill($("unused"), p.not_used, "nothing");
-  fill($("mistakes"), p.mistakes, "none for this rider");
   for (const li of $("changes").children) li.classList.toggle("on", Number(li.dataset.i) === c);
-  for (const b of $("marks").children) b.classList.toggle("on", Number(b.dataset.i) === c);
+
   const url = new URL(location.href); url.searchParams.set("t", p.t); history.replaceState(null, "", url);
 }
+
+function drawBand() {
+  const n = data.points.length, parts = [];
+  let start = 0;
+  for (let i = 1; i <= n; i++) {
+    if (i === n || data.points[i].status.label !== data.points[start].status.label) {
+      const s = data.points[start].status, w = ((i - start) / n) * 100;
+      const seg = el("div", w > 6 ? s.label : "", "seg " + s.tone + (i === n ? " last" : ""));
+      seg.style.left = (start / n) * 100 + "%"; seg.style.width = w + "%";
+      seg.title = data.points[start].t + "–" + data.points[i - 1].t + " · " + s.label;
+      parts.push(seg);
+      start = i;
+    }
+  }
+  for (const c of data.changes) {
+    if (c === 0 || data.points[c].status.label !== data.points[c - 1].status.label) continue;
+    const notch = el("div", null, "notch"); notch.style.left = (c / n) * 100 + "%";
+    notch.title = data.points[c].t + " · " + data.points[c].headline; parts.push(notch);
+  }
+  $("band").replaceChildren(...parts, $("playhead"));
+  const ticks = [];
+  data.points.forEach((p, i) => {
+    if (Number(p.t.slice(3)) % 15 === 0) { const s = el("span", p.t); s.style.left = ((i + 0.5) / n) * 100 + "%"; ticks.push(s); }
+  });
+  $("ticks").replaceChildren(...ticks);
+}
+
 function render(startAt) {
-  const n = data.points.length;
-  $("slider").max = n - 1;
-  $("from").textContent = data.from; $("to").textContent = data.to;
-  $("changestitle").textContent = "Changes (" + (data.changes.length - 1) + ")";
-  $("marks").replaceChildren(...data.changes.map((i) => {
-    const b = el("button"); b.type = "button"; b.dataset.i = i; b.title = data.points[i].t;
-    b.style.left = (n > 1 ? (100 * i) / (n - 1) : 0) + "%";
-    b.onclick = () => { stop(); show(i, true); };
-    return b;
-  }));
+  $("empty").hidden = true; $("app").hidden = false;
+  drawBand();
+  $("nchanges").textContent = "The morning · " + (data.changes.length - 1) + " changes";
   $("changes").replaceChildren(...data.changes.map((i) => {
-    const li = el("li"); li.dataset.i = i;
-    li.append(el("b", data.points[i].t), el("span", data.points[i].reply));
-    li.onclick = () => { stop(); show(i, true); };
+    const p = data.points[i], li = el("li"), body = el("div");
+    li.dataset.i = i;
+    body.append(el("div", p.headline, "h"), el("div", p.status.label, "s"));
+    li.append(el("time", p.t), el("span", null, "dot " + p.status.tone), body);
+    li.onclick = () => show(i, true);
     return li;
   }));
-  $("footer").textContent = "A view as of " + data.now + " for " + data.login + " (" + data.org + "): nothing after " +
-    "a minute is used at that minute, a note forgotten by " + data.now + " is shown at no minute, and no other " +
-    "rider's records appear. Asked as: “" + data.text + "”.";
-  $("app").hidden = false;
+  $("meta").textContent = data.login + " · view as of " + data.now;
+  $("footer").textContent = "Privacy: each minute uses only records from that minute or earlier. A note forgotten by " +
+    data.now + " is shown at no minute, and no other rider's records appear. Every minute is answered by the same " +
+    "code as the graded answers.";
+  $("ask").placeholder = "Asked as: " + data.text;
   const at = data.points.findIndex((p) => p.t === startAt);
   show(at >= 0 ? at : 0, false);
 }
-function stop() { if (playing) { clearTimeout(playing); playing = null; } $("play").textContent = "▶ To next change"; }
-function play() {
-  // Runs the clock forward and stops at the next change, so the presenter talks while it waits.
-  if (playing) return stop();
-  let i = Number($("slider").value) + 1;
-  if (i > data.points.length - 1) i = 0;
-  $("play").textContent = "❚❚ Pause";
-  const tick = () => {
-    show(i, true);
-    if (data.points[i].change || i >= data.points.length - 1) return stop();
-    i += 1;
-    playing = setTimeout(tick, 90);
-  };
-  tick();
+
+function step(dir) {
+  const next = dir > 0 ? data.changes.filter((c) => c > current) : data.changes.filter((c) => c < current).reverse();
+  if (next.length) show(next[0], true);
 }
-function jump(dir) {
-  stop();
-  const i = Number($("slider").value);
-  const list = dir > 0 ? data.changes.filter((c) => c > i) : data.changes.filter((c) => c < i).reverse();
-  if (list.length) show(list[0], true);
-}
+
 async function load(startAt) {
-  // Asking a new question keeps the clock where it is, so the two answers can be compared.
-  if (startAt === undefined && data) startAt = data.points[Number($("slider").value)].t;
-  stop();
+  if (startAt === undefined && data) startAt = data.points[current].t;
   $("error").textContent = "";
-  const params = new URLSearchParams({ login: $("login").value.trim() });
-  if ($("ask").value.trim()) params.set("ask", $("ask").value.trim());
+  const login = $("login").value.trim();
+  if (!login) { $("error").textContent = "Type or pick a rider login first."; return; }
+  const params = new URLSearchParams({ login });
+  const ask = $("ask").value.trim();
+  if (ask) params.set("ask", ask);
   const res = await fetch("/api/timeline?" + params);
   const body = await res.json();
-  if (!res.ok) { $("error").textContent = body.error; $("app").hidden = true; return; }
+  if (!res.ok) { $("error").textContent = body.error; return; }
   data = body;
-  $("ask").placeholder = "asked as: " + data.text;
   const url = new URL(location.href);
   url.searchParams.set("login", data.login);
-  if ($("ask").value.trim()) url.searchParams.set("ask", $("ask").value.trim()); else url.searchParams.delete("ask");
+  if (ask) url.searchParams.set("ask", ask); else url.searchParams.delete("ask");
   history.replaceState(null, "", url);
   render(startAt);
 }
+
+(() => {   // click or drag on the band to move the clock
+  const band = $("band");
+  const at = (e) => { const r = band.getBoundingClientRect(); return Math.floor(((e.clientX - r.left) / r.width) * data.points.length); };
+  let dragging = false;
+  band.addEventListener("pointerdown", (e) => { if (!data) return; dragging = true; band.setPointerCapture(e.pointerId); show(at(e), true); });
+  band.addEventListener("pointermove", (e) => { if (dragging) show(at(e), false); });
+  band.addEventListener("pointerup", () => { dragging = false; });
+})();
+
 $("form").onsubmit = (e) => { e.preventDefault(); load(); };
-$("slider").oninput = () => { stop(); show(Number($("slider").value), true); };
-$("play").onclick = play;
-$("prev").onclick = () => jump(-1);
-$("next").onclick = () => jump(1);
+$("prev").onclick = () => step(-1);
+$("next").onclick = () => step(1);
 document.addEventListener("keydown", (e) => {
-  if (!data || (e.target.tagName === "INPUT" && e.target.type === "text")) return;
-  if (e.key === " ") { e.preventDefault(); play(); }
-  else if (e.key === "ArrowRight") { e.preventDefault(); jump(1); }
-  else if (e.key === "ArrowLeft") { e.preventDefault(); jump(-1); }
+  if (!data || e.target.tagName === "INPUT") return;
+  if (e.key === " ") { e.preventDefault(); step(1); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); show(current + 1, true); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); show(current - 1, true); }
 });
+
 (async () => {
-  const res = await fetch("/api/riders");
-  const body = await res.json();
+  const body = await (await fetch("/api/riders")).json();
   $("riders").replaceChildren(...body.riders.map((r) => { const o = el("option"); o.value = r.login; return o; }));
+  $("examples").replaceChildren(...body.riders.slice(0, 4).map((r) => {
+    const b = el("button", r.login, "chip"); b.type = "button";
+    b.onclick = () => { $("login").value = r.login; load(); };
+    return b;
+  }));
   const q = new URLSearchParams(location.search);
   if (q.get("ask")) $("ask").value = q.get("ask");
-  if (q.get("login")) { $("login").value = q.get("login"); load(q.get("t")); }
+  if (q.get("login")) { $("login").value = q.get("login"); load(q.get("t") || undefined); }
 })();
 </script>
 </body>

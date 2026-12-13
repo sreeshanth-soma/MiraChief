@@ -13,6 +13,7 @@ The view has a "now", its last minute, and two privacy rules follow from it:
 from datetime import datetime, timedelta
 
 from . import config, explain
+from .context import rider_name
 from .index import Question
 from .timeutil import clock
 
@@ -65,6 +66,7 @@ def build(engine, login, org=None, start=None, end=None, text=None, llm=None):
         ans = _hide_forgotten(engine.answer_as(Question("timeline", org, login, t, text)), end)
         points.append({
             "t": clock(t), "reply": explain.reply(engine, ans, llm), "facts": ans.groups,
+            "status": _status(ans.groups), "summary": _summary(engine, ans),
             "evidence": [[k, v] for k, v in explain.evidence(engine, ans)],
             "not_used": explain.not_used(ans), "mistakes": explain.tempting_mistakes(ans),
         })
@@ -74,11 +76,14 @@ def build(engine, login, org=None, start=None, end=None, text=None, llm=None):
     for i, point in enumerate(points):
         if i == 0:
             point["change"], point["causes"] = True, ["how things stand at the start of the window"]
+            point["why"], point["headline"] = [], "Start of the morning"
             continue
         before = points[i - 1]
         changed = point["reply"] != before["reply"] or point["facts"] != before["facts"]
         point["change"] = changed
         point["causes"] = _causes(used[i - 1], used[i], point, before) if changed else []
+        point["why"] = _why(used[i - 1], used[i], point, before) if changed else []
+        point["headline"] = _headline(before, point) if changed else ""
     return {"login": login, "org": org, "text": text, "from": clock(start), "to": clock(end),
             "now": clock(end), "points": points,
             "changes": [i for i, p in enumerate(points) if p["change"]]}
@@ -163,3 +168,110 @@ def _left(kind, r, point, trip):
     if kind == "dispatch":
         return "%s is no longer used" % explain._row_label(r)
     return "note %s was replaced by a newer note" % r.id
+
+
+# ------------------------------------------------------------------- plain words, for people
+def _status(groups):
+    """The one-word state of a minute: what the rider would see at a glance."""
+    if not groups["identity"]:
+        return {"label": "Login not matched", "tone": "stop"}
+    if not groups["passage"]:
+        return {"label": "No valid pass", "tone": "stop"}
+    if groups["passage"].get("trip") is None:
+        return {"label": "Pass cancelled", "tone": "stop"}
+    d = groups["decision"]
+    if d and d.get("gate") is not None:
+        return {"label": "Gate %s" % d["gate"], "tone": "ok"}
+    return {"label": "Ask the desk", "tone": "warn"}
+
+
+def _summary(engine, ans):
+    """What Chief knows at this minute, one plain line per fact (the proof keeps the record IDs)."""
+    if ans.identity is None or ans.identity.alias is None:
+        return [["Rider", "This login doesn't match exactly one active person"]]
+    a = ans.identity.alias
+    rows = [["Rider", "%s · %s" % (rider_name(engine, a.org, a.staff) or a.staff, a.email)]]
+    psg = ans.passage
+    if psg is None or psg.mail is None:
+        return rows + [["Pass", "No valid pass yet"]]
+    m = psg.mail
+    if m.cancel:
+        return rows + [["Pass", "Pass %d cancels today's booking" % m.pass_no]]
+    rows.append(["Pass", "Pass %d · arrived %s" % (m.pass_no, clock(m.received))])
+    d = ans.decision
+    if d is None or d.sheet is None:
+        return rows + [["Bus", "No approved sheet yet"]]
+    sh = d.sheet
+    rows.append(["Bus", "%s · leaves %s" % (sh.route, sh.departure) if sh.departure else sh.route])
+    if d.disputed:
+        gate = "Not confirmed: two different copies of a record exist, so the desk must check"
+    elif d.marshal is None:
+        gate = "Not confirmed: the sheet says Gate %s, but the boarding staff haven't confirmed it" % sh.gate
+    elif d.marshal.gate != sh.gate:
+        gate = "Not confirmed: the sheet says Gate %s, the boarding staff say Gate %s" % (sh.gate, d.marshal.gate)
+    else:
+        gate = "Gate %s · the sheet and the boarding staff agree" % d.gate
+    rows.append(["Gate", gate])
+    if ans.note is not None:
+        rows.append(["Note", "“%s”" % ans.note.text])
+    return rows
+
+
+def _why(before, after, point, previous):
+    out = []
+    trip = (point["facts"].get("passage") or {}).get("trip")
+    for kind in ORDER:
+        out += [_plain_arrived(k, r) for rid, (k, r) in sorted(after.items()) if k == kind and rid not in before]
+        out += [_plain_left(k, r, point, trip) for rid, (k, r) in sorted(before.items()) if k == kind and rid not in after]
+    if not out:
+        out.append("The leave-by time has passed, so: go now" if point["facts"] == previous["facts"]
+                   else "A record's standing changed (for example, a conflicting copy arrived)")
+    seen = set()
+    return [line for line in out if not (line in seen or seen.add(line))]
+
+
+def _plain_arrived(kind, r):
+    if kind == "alias":
+        return "The login now belongs to this rider"
+    if kind == "mail":
+        return ("A cancellation arrived (Pass %d)" if r.cancel else "Pass %d arrived") % r.pass_no
+    if kind == "dispatch":
+        if r.kind == config.SHEET_KIND:
+            return "New transport sheet: Gate %s" % r.gate
+        return "Boarding staff confirmed Gate %s" % r.gate
+    return "A note became visible"
+
+
+def _plain_left(kind, r, point, trip):
+    line = next((l for l in point["not_used"] if r.id in l), "")
+    who = "sheet" if kind == "dispatch" and r.kind == config.SHEET_KIND else "staff confirmation"
+    if kind == "dispatch" and r.trip != trip:
+        return "The old bus's records no longer apply"
+    if kind == "dispatch" and "access ended" in line:
+        return "The old %s expired" % who
+    if kind == "dispatch":
+        return "The older %s was replaced" % who
+    if kind == "mail":
+        return "Pass %d was replaced by a higher pass" % r.pass_no
+    if kind == "alias":
+        return "The login no longer matches this rider"
+    return "The note was replaced by a newer one"
+
+
+def _headline(before, point):
+    a, b = before["status"]["label"], point["status"]["label"]
+    route_a = ((before["facts"].get("decision") or {}).get("route"))
+    route_b = ((point["facts"].get("decision") or {}).get("route"))
+    if route_a and route_b and route_a != route_b:
+        return "Moved to bus %s" % route_b + (" · %s" % b if b.startswith("Gate") else "")
+    if a != b and a.startswith("Gate") and b.startswith("Gate"):
+        return "Gate changed to %s" % b[5:]
+    if a != b and b.startswith("Gate"):
+        return "%s confirmed" % b
+    if a != b and a.startswith("Gate"):
+        return "%s is no longer confirmed" % a
+    if a != b and point["status"]["tone"] == "stop":
+        return b
+    if point["why"] and point["why"][0].startswith("The leave-by time"):
+        return "Time to go now"
+    return point["why"][0] if point["why"] else b
