@@ -113,5 +113,10 @@ class Index:
         else:
             raise KeyError(table)
 
+    def replace_note(self, rec):
+        """A live forget: the note with this ID is replaced, never duplicated."""
+        rows = self.notes[(rec.org, rec.owner)]
+        rows[:] = [n for n in rows if n.id != rec.id] + [rec]
+
     def mark_disputed(self, table, record_id):
         self.disputed[table].add(record_id)

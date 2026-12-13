@@ -25,6 +25,10 @@ WALK_MINUTES = 4
 DESK_LINE = "We’re still checking your gate. Please ask the transport desk."
 
 # Passage: must the recipient's owner at the SENT time also be an active staff member?
-# GUIDE.md only says "Only a unique match to this same employee counts". Settled by the checker
-# (see DESIGN.md §5).
+# GUIDE.md only says "Only a unique match to this same employee counts". Both readings PASS the
+# checker at both sizes, so the data can't tell them apart. We keep the literal reading (no
+# activity check at send time) and list it under "needs human judgement".
 RECIPIENT_MUST_BE_ACTIVE = False
+
+# Story PDF p.2: "If Mira leaves at 9:05 am, she'll make it with a minute to spare."
+SPARE_MINUTES = 1

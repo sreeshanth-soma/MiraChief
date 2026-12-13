@@ -12,7 +12,7 @@ from collections import defaultdict, namedtuple
 from . import resolve
 from .index import PARSERS, Index
 from .load import TABLES, read_table
-from .store import CONFLICT, DUPLICATE, NEW, Store
+from .store import CONFLICT, DUPLICATE, FORGET, Store
 from .timeutil import service_day
 
 Answer = namedtuple("Answer", "question groups identity passage decision note deps")
@@ -58,6 +58,11 @@ class Engine:
         status = self.store.admit(table, record)
         if status == DUPLICATE:
             return status, set()                  # idempotent: nothing changes, nothing recomputes
+        if status == FORGET:
+            # Replace the note with the tightened version; the old object leaves the index.
+            merged = PARSERS["notes"](self.store.current_note(parsed.id))
+            self.ix.replace_note(merged)
+            return status, self._touched("notes", merged)
         if status == CONFLICT:
             self.ix.mark_disputed(table, parsed.id)
         self.ix.add(table, parsed)

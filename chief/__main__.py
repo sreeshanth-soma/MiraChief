@@ -36,7 +36,8 @@ def _report(engine):
     if engine.store.conflicts:
         print("needs a human: %d conflicting duplicate record(s): %s" % (
             len(engine.store.conflicts),
-            ", ".join("%s %s" % (c["table"], c["id"]) for c in engine.store.conflicts)), file=sys.stderr)
+            ", ".join("a note" if c["table"] == "notes" else "%s %s" % (c["table"], c["id"])
+                      for c in engine.store.conflicts)), file=sys.stderr)
     if engine.malformed:
         print("skipped %d malformed record(s)" % len(engine.malformed), file=sys.stderr)
 
@@ -62,23 +63,37 @@ def cmd_replay(args):
     statuses, recomputed, changed = engine.apply(events)
     update_ms = (time.perf_counter() - t0) * 1000
     for table, rid, status in statuses:
-        print("event %-9s %-14s %s" % (table, rid, status))
+        shown = "(note id hidden)" if table == "notes" else rid   # notes may be withdrawn material
+        print("event %-9s %-16s %s" % (table, shown, status))
     for c in engine.store.conflicts:
-        print("needs a human: conflicting copies of %s %s (%d versions)" % (c["table"], c["id"], c["versions"]))
+        shown = "a note" if c["table"] == "notes" else "%s %s" % (c["table"], c["id"])
+        print("needs a human: conflicting copies of %s (%d versions)" % (shown, c["versions"]))
     print("recomputed %d of %d questions in %.2f ms (full run: %.2f s)" % (
         len(recomputed), len(engine.ix.questions), update_ms, base_seconds))
+    for f in engine.store.forgets:
+        print("forget applied to a note (content never logged)")
     for qid, old, new in changed:
         for group in ("identity", "passage", "decision", "note"):
             before = None if old is None else old.get(group)
             if before != new.get(group):
-                print("changed %s %s: %s -> %s" % (qid, group, json.dumps(before, ensure_ascii=False),
-                                                     json.dumps(new.get(group), ensure_ascii=False)))
+                print("changed %s %s: %s" % (qid, group, _describe_change(group, before, new.get(group))))
     if not changed:
         print("no answer changed")
     if args.json:
         print(json.dumps({"recomputed": len(recomputed), "changed": len(changed),
                           "update_ms": update_ms, "base_seconds": base_seconds}))
     return 0
+
+
+def _describe_change(group, before, after):
+    """Logs never carry note content: a forgotten note must not survive in a log (PLAN F3)."""
+    if group == "note":
+        if before is None:
+            return "note added"
+        if after is None:
+            return "note removed"
+        return "note replaced"
+    return "%s -> %s" % (json.dumps(before, ensure_ascii=False), json.dumps(after, ensure_ascii=False))
 
 
 def cmd_actions(args):
