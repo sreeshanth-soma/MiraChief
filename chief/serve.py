@@ -5,8 +5,10 @@ masked calls go out. It handles one request at a time, so two threads never shar
 request builds one rider's timeline with chief.timeline, and the privacy rules there apply
 unchanged.
 
-  GET /                 the page (chief/timeline.html)
+  GET /                 Ask Chief: a chat page (chief/chat.html)
+  GET /timeline         the time machine (chief/timeline.html)
   GET /api/riders       logins that asked a question, and the default window
+  GET /api/ask          ?login=&q=&t=HH:MM  Chief's answer to one question at one minute
   GET /api/timeline     ?login=&org=&ask=&from=HH:MM&to=HH:MM  one rider's timeline as JSON
 """
 import json
@@ -22,6 +24,7 @@ from .language import from_args as llm_from
 from .timeutil import clock
 
 PAGE = Path(__file__).resolve().parent / "timeline.html"
+CHAT = Path(__file__).resolve().parent / "chat.html"
 MAX_WINDOW = timedelta(hours=6)
 
 
@@ -34,7 +37,11 @@ def make_handler(engine, llm=None):
             args = {k: v[-1] for k, v in parse_qs(url.query).items()}
             try:
                 if url.path == "/":
+                    return self._send(200, CHAT.read_bytes(), "text/html; charset=utf-8")
+                if url.path == "/timeline":
                     return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                if url.path == "/api/ask":
+                    return self._json(200, self._ask(args))
                 if url.path == "/api/riders":
                     return self._json(200, {"riders": [{"login": l, "org": o} for l, o in timeline.logins(engine)],
                                             "from": clock(first), "to": clock(last)})
@@ -43,6 +50,24 @@ def make_handler(engine, llm=None):
                 return self._json(404, {"error": "not found"})
             except (LookupError, ValueError) as exc:
                 return self._json(400, {"error": str(exc)})
+
+        def _ask(self, args):
+            login, text = (args.get("login") or "").strip(), (args.get("q") or "").strip()
+            if not login:
+                raise ValueError("Pick who is asking first.")
+            if not text:
+                raise ValueError("Type a question.")
+            if args.get("t"):
+                t = timeline.at_minute(args["t"], first)
+            else:                                # default: the minute this rider last asked
+                own = [q.at for q in engine.ix.questions.values() if q.login.strip().lower() == login.lower()]
+                t = (max(own) if own else last).astimezone(first.tzinfo).replace(second=0, microsecond=0)
+            tl = timeline.build(engine, login, org=args.get("org") or None, start=t, end=t, text=text, llm=llm)
+            if llm:
+                print(llm.summary(), file=sys.stderr)
+            p = tl["points"][0]
+            return {"login": tl["login"], "t": p["t"], "reply": p["reply"], "status": p["status"],
+                    "summary": p["summary"], "mistakes": p["mistakes"]}
 
         def _timeline(self, args):
             if not args.get("login"):

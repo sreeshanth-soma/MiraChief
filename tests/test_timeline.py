@@ -148,6 +148,18 @@ class Page(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(json.loads(body)["points"]), 11)
 
+    def test_ask_answers_one_question_at_one_minute(self):
+        status, body = self.get("/api/ask?login=r@t.example&q=Which+gate%3F&t=08:30")
+        self.assertEqual(status, 200)
+        answer = json.loads(body)
+        self.assertEqual((answer["t"], answer["status"]["label"]), ("08:30", "Gate 5"))
+        self.assertIn("Gate 5", answer["reply"])
+        status, body = self.get("/api/ask?login=r@t.example&q=Which+gate%3F")
+        self.assertEqual(json.loads(body)["t"], "09:00")          # default: when the rider really asked
+        for path in ("/api/ask?login=r@t.example", "/api/ask?q=hi", "/api/ask?login=r@t.example&q=hi&t=9am"):
+            with self.subTest(path=path):
+                self.assertEqual(self.get(path)[0], 400)
+
     def test_bad_requests_are_400_not_crashes(self):
         for path in ("/api/timeline", "/api/timeline?login=nobody@t.example",
                      "/api/timeline?login=r@t.example&from=8h", "/api/timeline?login=r@t.example&from=00:00&to=23:00"):

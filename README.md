@@ -14,7 +14,7 @@ python3 -m chief actions data/1000/shuttle                    # simulated 09:00 
 python3 -m unittest discover -s tests -t .
 sh scripts/demo.sh                                            # the 3-minute demo
 python3 -m chief timeline data/1000/shuttle --login mira.sen@tamarind.example   # time machine: how her answer changes, and why
-python3 -m chief serve data/1000/shuttle                      # the same, as a page on http://127.0.0.1:8765
+python3 -m chief serve data/1000/shuttle                      # http://127.0.0.1:8765: Ask Chief (chat) and /timeline
 python3 scripts/fuzz.py --rounds 10                           # random changed datasets: entry vs baseline
 GEMINI_API_KEY=... python3 -m chief explain data/1000/shuttle --login mira.sen@tamarind.example --at 08:53 \
     --llm --ask "मैं गेट 4 पर हूँ, कहाँ जाऊँ?"                     # optional: a Hindi question, answered in Hindi
