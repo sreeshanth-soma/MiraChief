@@ -1,0 +1,121 @@
+"""Mira Chief command line.
+
+  python3 -m chief run <folder> [--out FILE]                write the JSONL answers
+  python3 -m chief explain <folder> <qid> [--show-context]  rider reply + evidence for one question
+  python3 -m chief replay <folder> --events FILE            apply live events, show what changed
+  python3 -m chief actions <folder> [--out FILE]            simulated outbox (never sends anything)
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+from .engine import Engine
+
+
+def _write_rows(rows, out):
+    for row in rows:
+        out.write(json.dumps(row, ensure_ascii=False, allow_nan=False) + "\n")
+
+
+def cmd_run(args):
+    engine = Engine.from_folder(args.folder)
+    rows = engine.run()
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        with open(args.out, "w", encoding="utf-8") as out:
+            _write_rows(rows, out)
+    else:
+        _write_rows(rows, sys.stdout)
+    _report(engine)
+    return 0
+
+
+def _report(engine):
+    if engine.store.conflicts:
+        print("needs a human: %d conflicting duplicate record(s): %s" % (
+            len(engine.store.conflicts),
+            ", ".join("%s %s" % (c["table"], c["id"]) for c in engine.store.conflicts)), file=sys.stderr)
+    if engine.malformed:
+        print("skipped %d malformed record(s)" % len(engine.malformed), file=sys.stderr)
+
+
+def cmd_explain(args):
+    from . import explain
+    engine = Engine.from_folder(args.folder)
+    if args.qid not in engine.ix.questions:
+        print("unknown question id %s" % args.qid, file=sys.stderr)
+        return 2
+    print(explain.render(engine, args.qid, show_context=args.show_context))
+    return 0
+
+
+def cmd_replay(args):
+    started = time.perf_counter()
+    engine = Engine.from_folder(args.folder)
+    list(engine.run())
+    base_seconds = time.perf_counter() - started
+    from .load import read_events
+    events = list(read_events(args.events))
+    t0 = time.perf_counter()
+    statuses, recomputed, changed = engine.apply(events)
+    update_ms = (time.perf_counter() - t0) * 1000
+    for table, rid, status in statuses:
+        print("event %-9s %-14s %s" % (table, rid, status))
+    for c in engine.store.conflicts:
+        print("needs a human: conflicting copies of %s %s (%d versions)" % (c["table"], c["id"], c["versions"]))
+    print("recomputed %d of %d questions in %.2f ms (full run: %.2f s)" % (
+        len(recomputed), len(engine.ix.questions), update_ms, base_seconds))
+    for qid, old, new in changed:
+        for group in ("identity", "passage", "decision", "note"):
+            before = None if old is None else old.get(group)
+            if before != new.get(group):
+                print("changed %s %s: %s -> %s" % (qid, group, json.dumps(before, ensure_ascii=False),
+                                                     json.dumps(new.get(group), ensure_ascii=False)))
+    if not changed:
+        print("no answer changed")
+    if args.json:
+        print(json.dumps({"recomputed": len(recomputed), "changed": len(changed),
+                          "update_ms": update_ms, "base_seconds": base_seconds}))
+    return 0
+
+
+def cmd_actions(args):
+    from . import actions
+    engine = Engine.from_folder(args.folder)
+    list(engine.run())
+    return actions.main(engine, args)
+
+
+def main(argv=None):
+    cli = argparse.ArgumentParser(prog="python3 -m chief", description=__doc__,
+                                  formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = cli.add_subparsers(dest="command")
+    run = sub.add_parser("run", help="write the JSONL answers")
+    run.add_argument("folder", type=Path)
+    run.add_argument("--out", type=Path)
+    run.set_defaults(func=cmd_run)
+    exp = sub.add_parser("explain", help="explain one answer")
+    exp.add_argument("folder", type=Path)
+    exp.add_argument("qid")
+    exp.add_argument("--show-context", action="store_true")
+    exp.set_defaults(func=cmd_explain)
+    rep = sub.add_parser("replay", help="apply live events and show what changed")
+    rep.add_argument("folder", type=Path)
+    rep.add_argument("--events", type=Path, required=True)
+    rep.add_argument("--json", action="store_true", help="also print a timing summary as JSON")
+    rep.set_defaults(func=cmd_replay)
+    act = sub.add_parser("actions", help="simulated outbox for the 9:00 update (sends nothing)")
+    act.add_argument("folder", type=Path)
+    act.add_argument("--out", type=Path)
+    act.set_defaults(func=cmd_actions)
+    args = cli.parse_args(argv)
+    if not getattr(args, "func", None):
+        cli.print_help()
+        return 2
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
