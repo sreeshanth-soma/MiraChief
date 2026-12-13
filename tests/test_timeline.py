@@ -178,7 +178,12 @@ class Command(unittest.TestCase):
             self.assertEqual(main(["timeline", str(PILOT), "--login", MIRA]), 0)
             self.assertEqual(main(["timeline", str(PILOT), "--login", "nobody@nowhere.example"]), 2)
         self.assertIn("why: ", out.getvalue())
-        self.assertIn("asked no question", err.getvalue())
+        self.assertIn("No rider uses the login", err.getvalue())
+
+    def test_a_second_address_of_the_rider_works_too(self):
+        e = rider_world(alias("a3", "S1", "second@t.example", start="2026-12-14T08:00+05:30"))
+        tl = build(e, "second@t.example", "08:30", "08:30")
+        self.assertEqual(tl["points"][0]["facts"]["identity"]["staff"], "S1")
 
 
 if __name__ == "__main__":

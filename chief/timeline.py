@@ -48,9 +48,12 @@ def build(engine, login, org=None, start=None, end=None, text=None, llm=None):
     asked = sorted((q for q in engine.ix.questions.values()
                     if q.login.strip().lower() == key and (org is None or q.org == org)), key=lambda q: q.at)
     if org is None:
-        orgs = sorted({q.org for q in asked})
+        # The organisation comes from the rider's own questions, or else from any address row for
+        # this login: a rider may ask from a second address they own.
+        orgs = sorted({q.org for q in asked}) or sorted({o for (o, address) in engine.ix.aliases_by_email
+                                                         if address == key})
         if len(orgs) != 1:
-            raise LookupError("%s asked no question here; give --org" % login if not orgs
+            raise LookupError("No rider uses the login %s. Pick one from the list." % login if not orgs
                               else "%s is in several organisations (%s); give --org" % (login, ", ".join(orgs)))
         org = orgs[0]
     if text is None:
