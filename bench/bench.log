@@ -1,2 +1,18 @@
-{"size": "1000", "solver": "Baseline", "run": {"command": ["/opt/homebrew/opt/python@3.13/bin/python3.13", "baseline.py", "data/1000/shuttle", "--out", "/Users/somasreeshanth/MiraChief/bench/out/baseline-1000.jsonl"], "exit": 0, "seconds": 2.671, "peak_mib": 33.6, "ru_maxrss_unit": "bytes", "stderr": ""}, "points": 20.0, "pass": true, "update": "2.79 s (full rerun)"}
-{"size": "1000", "solver": "Entry", "run": {"command": ["/opt/homebrew/opt/python@3.13/bin/python3.13", "-m", "chief", "run", "data/1000/shuttle", "--out", "/Users/somasreeshanth/MiraChief/bench/out/entry-1000.jsonl"], "exit": 0, "seconds": 0.187, "peak_mib": 36.0, "ru_maxrss_unit": "bytes", "stderr": ""}, "points": 20.0, "pass": true, "update": "1.5 ms (re-answered 54 of 1,113)"}
+{"size": "1000", "solver": "Baseline", "run": {"command": ["/opt/homebrew/opt/python@3.13/bin/python3.13", "baseline.py", "data/1000/shuttle", "--out", "/Users/somasreeshanth/MiraChief/bench/out/baseline-1000.jsonl"], "exit": 0, "seconds": 4.647, "peak_mib": 33.6, "ru_maxrss_unit": "bytes", "stderr": ""}, "points": 20.0, "pass": true, "update": "4.64 s (full rerun)"}
+{"size": "1000", "solver": "Entry", "run": {"command": ["/opt/homebrew/opt/python@3.13/bin/python3.13", "-m", "chief", "run", "data/1000/shuttle", "--out", "/Users/somasreeshanth/MiraChief/bench/out/entry-1000.jsonl"], "exit": 0, "seconds": 0.322, "peak_mib": 36.1, "ru_maxrss_unit": "bytes", "stderr": ""}, "points": 20.0, "pass": true, "update": "2.6 ms (re-answered 54 of 1,113)"}
+{"size": "10000", "solver": "Baseline", "run": {"command": ["/opt/homebrew/opt/python@3.13/bin/python3.13", "baseline.py", "data/10000/shuttle", "--out", "/Users/somasreeshanth/MiraChief/bench/out/baseline-10000.jsonl"], "exit": 0, "seconds": 487.914, "peak_mib": 176.8, "ru_maxrss_unit": "bytes", "stderr": ""}, "points": 20.0, "pass": true, "update": "517.24 s (full rerun)"}
+{"size": "10000", "solver": "Entry", "run": {"command": ["/opt/homebrew/opt/python@3.13/bin/python3.13", "-m", "chief", "run", "data/10000/shuttle", "--out", "/Users/somasreeshanth/MiraChief/bench/out/entry-10000.jsonl"], "exit": 0, "seconds": 2.795, "peak_mib": 175.6, "ru_maxrss_unit": "bytes", "stderr": ""}, "points": 20.0, "pass": true, "update": "3.5 ms (re-answered 60 of 11,125)"}
+# Benchmark results
+
+Measured 2026-12-13 13:26 on Apple M2, 16 GiB RAM, Darwin 26.5.1, Python 3.13.7.
+
+Each run is a fresh process measured by `scripts/measure.py` (wall clock with `time.perf_counter`; peak memory from `getrusage(RUSAGE_CHILDREN).ru_maxrss` of that single child, reported in bytes on macOS and converted to MiB). Total = load + answer + write.
+
+| People | Approach | Total seconds | Peak memory in MiB | Time after one update | Checker points |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1,000 | Baseline | 4.65 | 33.6 | 4.64 s (full rerun) | 20.00/20 |
+| 1,000 | Entry | 0.32 | 36.1 | 2.6 ms (re-answered 54 of 1,113) | 20.00/20 |
+| 10,000 | Baseline | 487.91 | 176.8 | 517.24 s (full rerun) | 20.00/20 |
+| 10,000 | Entry | 2.79 | 175.6 | 3.5 ms (re-answered 60 of 11,125) | 20.00/20 |
+
+Update = one new boarding-staff confirmation for Mira's trip (`fixtures/<size>/new_marshal.jsonl`).
