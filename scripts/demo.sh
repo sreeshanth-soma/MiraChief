@@ -19,7 +19,7 @@ python3 -m chief explain data/1000/shuttle --login mira.sen@tamarind.example --a
 pause
 
 step "3. Every decoy rejected for its own reason"
-python3 -m unittest tests.test_mira_timeline -v 2>&1 | grep -E "Decoys|ok$" | sed 's/ (tests.test_mira_timeline.[A-Za-z]*)//'
+python3 -m unittest tests.test_mira_timeline -v 2>&1 | grep -E "Decoys|ok$" | sed 's/ ([^)]*)//'
 pause
 
 step "4. 08:54: the forgotten note is gone, even from the model context"
@@ -51,7 +51,7 @@ step "8. Changed case: five mutations, each asserted"
 TMP=$(mktemp -d)
 python3 scripts/make_changed_case.py data/1000/shuttle "$TMP"
 python3 -m chief explain "$TMP/m2_other_gate" --login mira.sen@tamarind.example --at 09:00 | sed -n 3p
-python3 -m unittest tests.test_changed_cases -v 2>&1 | grep -E "ok$|FAIL" | sed 's/ (tests.test_changed_cases.ChangedCases)//'
+python3 -m unittest tests.test_changed_cases -v 2>&1 | grep -E "ok$|FAIL" | sed 's/ ([^)]*)//'
 rm -rf "$TMP"
 
 step "Bonus: the simulated 09:00 outbox (nothing is sent)"
