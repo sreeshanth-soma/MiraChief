@@ -18,7 +18,35 @@ from .context import build as build_context
 from .context import rider_name
 from .timeutil import clock, ist_minute, service_day
 
-AT_GATE = re.compile(r"\bGate ([0-9]+)", re.ASCII)
+# Where the rider says they are standing. Used only to word the reply ("stay" or "walk to"), never
+# as evidence. Any capitals; the number in digits or words; short forms such as "gate no. N",
+# "gate #N", "gate-N" and "G<N>".
+NUMBER_WORDS = {word: n for n, word in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+    "sixteen seventeen eighteen nineteen twenty".split())}
+_NUMBER = r"([0-9]+|%s)" % "|".join(sorted(NUMBER_WORDS, key=len, reverse=True))
+GATE_MENTION = re.compile(r"(?:\bgate\s*(?:no\.|no|number|#|-|:)?\s*|\bG-?(?=[0-9]))" + _NUMBER + r"\b",
+                          re.IGNORECASE | re.ASCII)
+STANDING = re.compile(r"\b(?:at|near|by|beside|outside|in front of)\s+(?:the\s+)?$", re.IGNORECASE)
+
+
+def rider_gate(text):
+    """The gate the rider says they are at, or None when it's missing or unclear.
+
+    One gate mentioned: that one. Several: the one marked "at", "near", "by"... if exactly one is
+    marked; otherwise None, and the reply uses the neutral "board at" wording instead of guessing.
+    """
+    mentions = []
+    for match in GATE_MENTION.finditer(text or ""):
+        word = match.group(1).lower()
+        number = int(word) if word.isdigit() else NUMBER_WORDS[word]
+        mentions.append((number, bool(STANDING.search(text[:match.start()]))))
+    marked = {n for n, standing in mentions if standing}
+    if len(marked) == 1:
+        return marked.pop()
+    if not marked and len({n for n, _ in mentions}) == 1:
+        return mentions[0][0]
+    return None
 
 
 def _desk(name):
@@ -36,12 +64,23 @@ def departure_time(day, departure):
     return local.replace(tzinfo=config.SERVICE_TZ)
 
 
-def reply(engine, ans):
+def reply(engine, ans, llm=None):
+    """What Chief tells the rider. With the language layer (--llm), a question that isn't plain
+    English is answered in its own language. The facts are decided here first, either way."""
+    q = ans.question
+    name = None
+    if ans.identity is not None and ans.identity.alias is not None:
+        name = (rider_name(engine, q.org, ans.identity.alias.staff) or "").split(" ")[0] or None
+    language, said = llm.understand(q.text, name) if llm else (None, None)
+    english = _english_reply(engine, ans, name, said)
+    return llm.translate(english, language, name) if llm else english
+
+
+def _english_reply(engine, ans, name, said):
     q = ans.question
     if ans.identity is None or ans.identity.alias is None:
         return ("I can’t match this login to exactly one active person, so I can’t share bus details. "
                 "Please ask the transport desk.")
-    name = (rider_name(engine, q.org, ans.identity.alias.staff) or "").split(" ")[0] or None
     psg = ans.passage
     if psg is None or psg.mail is None:
         if psg is not None and psg.reason == "disputed":
@@ -56,10 +95,12 @@ def reply(engine, ans):
     bus = "Your bus %s leaves at %s." % (route, dep) if dep else "Your bus is %s." % route
     if d.gate is None:
         return "%s %s" % (_desk(name), bus)
-    here = AT_GATE.search(q.text)
-    if here and int(here.group(1)) == d.gate:
+    here = rider_gate(q.text)
+    if here is None:
+        here = said
+    if here is not None and str(here) == str(d.gate):
         return "%s, stay at Gate %s. %s" % (name, d.gate, bus)
-    if here:
+    if here is not None:
         leave = departure_time(service_day(q.at), dep)
         walk = "The walk takes %d minutes" % config.WALK_MINUTES
         if leave is not None:
@@ -170,11 +211,11 @@ def tempting_mistakes(ans):
     return out
 
 
-def render(engine, qid, show_context=False):
+def render(engine, qid, show_context=False, llm=None):
     ans = engine.answer(qid)
     q = ans.question
     parts = ["Question  %s · %s · “%s”" % (q.id, ist_minute(q.at), q.text), "",
-             "Reply     " + reply(engine, ans), "", "Evidence"]
+             "Reply     " + reply(engine, ans, llm), "", "Evidence"]
     parts += ["  %-8s %s" % (k, v) for k, v in evidence(engine, ans)]
     unused = not_used(ans)
     if unused:

@@ -125,11 +125,15 @@ class Engine:
         return result
 
     def answer(self, qid):
-        q = self.ix.questions[qid]
-        org, t = q.org, q.at
+        return self.answer_as(self.ix.questions[qid], disputed=qid in self.ix.disputed["questions"])
+
+    def answer_as(self, q, disputed=False):
+        """Answer one Question. The stored questions come through here, and so does the timeline's
+        "what if this rider asked at minute t", whose Question is never stored anywhere."""
+        qid, org, t = q.id, q.org, q.at
         deps = {("question", qid), ("login", org, q.login.strip().lower())}
         groups = empty_groups()
-        if qid in self.ix.disputed["questions"]:
+        if disputed:
             return Answer(q, groups, None, None, None, None, deps)
         ident = resolve.identity(self.ix, org, q.login, t)
         if ident.alias is None:

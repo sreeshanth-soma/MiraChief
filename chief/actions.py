@@ -19,6 +19,7 @@ import sys
 from collections import OrderedDict
 
 from . import explain
+from .language import from_args as llm_from
 from .timeutil import clock, ist_minute, service_day
 
 
@@ -26,7 +27,7 @@ def key_for(org, staff, day, text):
     return hashlib.sha256("|".join((org, staff, day, text)).encode("utf-8")).hexdigest()[:16]
 
 
-def plan(engine, at=None):
+def plan(engine, at=None, llm=None):
     """Outbox entries for questions asked at `at` (default: the busiest minute, i.e. the 9:00 batch)."""
     questions = [engine.ix.questions[qid] for qid in engine.ix.question_order]
     if at is None:
@@ -42,7 +43,7 @@ def plan(engine, at=None):
         if ans.identity is None or ans.identity.alias is None:
             continue                               # nobody to address: the desk handles unknown logins
         staff, day = ans.identity.alias.staff, service_day(q.at)
-        text = explain.reply(engine, ans)
+        text = explain.reply(engine, ans, llm)
         key = key_for(q.org, staff, day, text)
         if key not in outbox:
             outbox[key] = {"type": "rider_update", "key": key, "org": q.org, "staff": staff,
@@ -86,7 +87,8 @@ def deliver(outbox, failure_rate=0.1, seed=905, max_attempts=5):
 
 
 def main(engine, args):
-    outbox, alerts, at = plan(engine)
+    llm = llm_from(args)
+    outbox, alerts, at = plan(engine, llm=llm)
     delivered, attempts, undelivered = deliver(outbox)
     rows = alerts + outbox
     if args.out:
@@ -94,6 +96,8 @@ def main(engine, args):
             for r in rows:
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
     print("SIMULATION ONLY: nothing was sent.", file=sys.stderr)
+    if llm:
+        print(llm.summary(), file=sys.stderr)
     print("batch at %s: %d rider updates, %d desk alerts" % (clock(at), len(outbox), len(alerts)))
     print("simulated delivery: %d attempts, %d delivered once each, %d left for the desk after retries"
           % (attempts, len(delivered), len(undelivered)))

@@ -32,3 +32,17 @@ RECIPIENT_MUST_BE_ACTIVE = False
 
 # Story PDF p.2: "If Mira leaves at 9:05 am, she'll make it with a minute to spare."
 SPARE_MINUTES = 1
+
+# Optional language layer (chief/language.py, only with --llm; never used by run or replay).
+# The cheapest current Gemini text model; MIRA_LLM_MODEL overrides it.
+LLM_MODEL = "gemini-3.5-flash-lite"
+LLM_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent"
+LLM_MAX_CALLS = 20              # per command; past it, replies stay in English
+LLM_TIMEOUT_SECONDS = 15
+LLM_MAX_OUTPUT_TOKENS = 512
+
+# Time machine (chief/timeline.py): the default window runs from this long before the first
+# question to this long after the last. A rider who asked nothing is asked this.
+TIMELINE_BEFORE_MINUTES = 45
+TIMELINE_AFTER_MINUTES = 15
+TIMELINE_DEFAULT_QUESTION = "Which gate for my shift bus?"

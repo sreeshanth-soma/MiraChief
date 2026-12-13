@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mira Chief · Time machine</title>
+<style>
+  :root {
+    --bg: #f5f6f4; --card: #ffffff; --ink: #1c2321; --muted: #5f6b67; --line: #dfe3df;
+    --accent: #0f6e5f; --accent-soft: #e3f1ee; --warn: #9a5b00; --warn-soft: #fbf0dc;
+    --stop: #8a2c2c; --stop-soft: #f7e4e2; --mark: #c96f00;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+  header { padding: 22px 32px 6px; }
+  header h1 { margin: 0; font-size: 21px; letter-spacing: -0.01em; }
+  header p { margin: 2px 0 0; color: var(--muted); }
+  form { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; padding: 12px 32px 18px; }
+  label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 4px; }
+  input[type=text] { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+                     background: var(--card); color: var(--ink); }
+  #login { width: 300px; } #ask { width: 340px; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--accent);
+           background: var(--accent); color: #fff; cursor: pointer; }
+  button.ghost { background: var(--card); color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 0 32px 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .stack > * + * { margin-top: 14px; }
+  h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase;
+       letter-spacing: .04em; }
+  .clock-row { display: flex; align-items: center; gap: 14px; }
+  #clock { font: 600 42px/1 var(--mono); letter-spacing: -0.02em; }
+  #clock small { font: 13px var(--mono); color: var(--muted); margin-left: 6px; }
+  .spacer { flex: 1; }
+  .track { position: relative; margin-top: 14px; }
+  #marks { position: relative; height: 14px; margin: 0 8px; }
+  #marks button { position: absolute; top: 0; width: 10px; height: 10px; padding: 0; margin-left: -5px;
+                  border-radius: 50%; border: 2px solid var(--card); background: var(--mark); }
+  #marks button.on { background: var(--accent); }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: 2px 0 0; }
+  .ends { display: flex; justify-content: space-between; font: 12px var(--mono); color: var(--muted); }
+  #status { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 13px; }
+  .ok { background: var(--accent-soft); color: var(--accent); }
+  .warn { background: var(--warn-soft); color: var(--warn); }
+  .stop { background: var(--stop-soft); color: var(--stop); }
+  #reply { font-size: 21px; line-height: 1.4; margin: 10px 0 0; }
+  #why li, #unused li, #mistakes li { margin: 4px 0; }
+  ul { margin: 0; padding-left: 18px; }
+  .flash { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { background: var(--warn-soft); } to { background: var(--card); } }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  td:first-child { width: 80px; color: var(--muted); font-size: 13px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  #changes { list-style: none; padding: 0; margin: 0; }
+  #changes li { padding: 8px 10px; border-radius: 8px; cursor: pointer; display: grid;
+                grid-template-columns: 46px 1fr; gap: 8px; font-size: 13px; }
+  #changes li:hover { background: var(--bg); }
+  #changes li.on { background: var(--accent-soft); }
+  #changes b { font: 600 13px var(--mono); }
+  .muted { color: var(--muted); }
+  .id { font-family: var(--mono); font-size: 12.5px; }
+  footer { padding: 0 32px 28px; color: var(--muted); font-size: 13px; }
+  #error { color: var(--stop); padding: 0 32px 10px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Mira Chief · Time machine</h1>
+  <p>Drag the clock to see what Chief would tell a rider at any minute of the morning, and which record changed it.</p>
+</header>
+<form id="form">
+  <label>Rider login <input type="text" id="login" list="riders" placeholder="name@company.example" autocomplete="off"></label>
+  <label>Their question <input type="text" id="ask" placeholder="their own question, or type one in any language"></label>
+  <button type="submit">Show timeline</button>
+  <datalist id="riders"></datalist>
+</form>
+<div id="error" role="alert"></div>
+<main id="app" hidden>
+  <div class="stack">
+    <section class="card">
+      <div class="clock-row">
+        <div id="clock">--:--<small>India time</small></div>
+        <span id="status"></span>
+        <div class="spacer"></div>
+        <button type="button" class="ghost" id="prev" title="Previous change">◀ change</button>
+        <button type="button" id="play">▶ Play</button>
+        <button type="button" class="ghost" id="next" title="Next change">change ▶</button>
+      </div>
+      <div class="track">
+        <div id="marks"></div>
+        <input type="range" id="slider" min="0" max="0" value="0" aria-label="Time">
+        <div class="ends"><span id="from"></span><span id="to"></span></div>
+      </div>
+      <p id="reply"></p>
+    </section>
+    <section class="card" id="whycard">
+      <h2 id="whytitle">What changed</h2>
+      <ul id="why"></ul>
+    </section>
+    <section class="card">
+      <h2>Evidence at this minute</h2>
+      <table id="evidence"></table>
+    </section>
+    <div class="grid2">
+      <section class="card"><h2>Set aside at this minute</h2><ul id="unused"></ul></section>
+      <section class="card"><h2>Tempting mistake</h2><ul id="mistakes"></ul></section>
+    </div>
+  </div>
+  <aside class="card">
+    <h2 id="changestitle">Changes</h2>
+    <ul id="changes"></ul>
+  </aside>
+</main>
+<footer id="footer"></footer>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let data = null, playing = null;
+
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function fill(list, items, empty) {
+  list.replaceChildren(...(items.length ? items : [empty]).map((t) => el("li", t, items.length ? "" : "muted")));
+}
+function status(p) {
+  const f = p.facts;
+  if (!f.identity) return ["Login not matched", "stop"];
+  if (!f.passage) return ["No valid pass", "stop"];
+  if (f.passage.trip === null || f.passage.trip === undefined) return ["Pass cancelled", "stop"];
+  if (f.decision && f.decision.gate !== null && f.decision.gate !== undefined) return ["Gate " + f.decision.gate, "ok"];
+  return ["Ask the desk", "warn"];
+}
+function lastChangeAt(i) {
+  let k = 0;
+  for (const c of data.changes) if (c <= i) k = c;
+  return k;
+}
+function show(i, flash) {
+  const p = data.points[i];
+  $("slider").value = i;
+  $("clock").firstChild.textContent = p.t;
+  const [label, cls] = status(p);
+  $("status").textContent = label; $("status").className = cls;
+  $("reply").textContent = p.reply;
+  const c = lastChangeAt(i), cp = data.points[c];
+  $("whytitle").textContent = c === 0 ? "At the start of the window (" + cp.t + ")" : "What changed at " + cp.t;
+  fill($("why"), cp.causes, "nothing");
+  if (flash && p.change) { $("whycard").classList.remove("flash"); void $("whycard").offsetWidth; $("whycard").classList.add("flash"); }
+  $("evidence").replaceChildren(...p.evidence.map(([k, v]) => {
+    const tr = el("tr"); tr.append(el("td", k), el("td", v)); return tr;
+  }));
+  fill($("unused"), p.not_used, "nothing");
+  fill($("mistakes"), p.mistakes, "none for this rider");
+  for (const li of $("changes").children) li.classList.toggle("on", Number(li.dataset.i) === c);
+  for (const b of $("marks").children) b.classList.toggle("on", Number(b.dataset.i) === c);
+  const url = new URL(location.href); url.searchParams.set("t", p.t); history.replaceState(null, "", url);
+}
+function render(startAt) {
+  const n = data.points.length;
+  $("slider").max = n - 1;
+  $("from").textContent = data.from; $("to").textContent = data.to;
+  $("changestitle").textContent = "Changes (" + (data.changes.length - 1) + ")";
+  $("marks").replaceChildren(...data.changes.map((i) => {
+    const b = el("button"); b.type = "button"; b.dataset.i = i; b.title = data.points[i].t;
+    b.style.left = (n > 1 ? (100 * i) / (n - 1) : 0) + "%";
+    b.onclick = () => { stop(); show(i, true); };
+    return b;
+  }));
+  $("changes").replaceChildren(...data.changes.map((i) => {
+    const li = el("li"); li.dataset.i = i;
+    li.append(el("b", data.points[i].t), el("span", data.points[i].reply));
+    li.onclick = () => { stop(); show(i, true); };
+    return li;
+  }));
+  $("footer").textContent = "A view as of " + data.now + " for " + data.login + " (" + data.org + "): nothing after " +
+    "a minute is used at that minute, a note forgotten by " + data.now + " is shown at no minute, and no other " +
+    "rider's records appear. Asked as: “" + data.text + "”.";
+  $("app").hidden = false;
+  const at = data.points.findIndex((p) => p.t === startAt);
+  show(at >= 0 ? at : data.changes[data.changes.length - 1], false);
+}
+function stop() { if (playing) { clearTimeout(playing); playing = null; } $("play").textContent = "▶ Play"; }
+function play() {
+  if (playing) return stop();
+  let i = Number($("slider").value);
+  if (i >= data.points.length - 1) i = 0;
+  $("play").textContent = "❚❚ Pause";
+  const tick = () => {
+    show(i, true);
+    if (i >= data.points.length - 1) return stop();
+    const wait = data.points[i].change ? 1400 : 160;
+    i += 1;
+    playing = setTimeout(tick, wait);
+  };
+  tick();
+}
+function jump(dir) {
+  stop();
+  const i = Number($("slider").value);
+  const list = dir > 0 ? data.changes.filter((c) => c > i) : data.changes.filter((c) => c < i).reverse();
+  if (list.length) show(list[0], true);
+}
+async function load(startAt) {
+  stop();
+  $("error").textContent = "";
+  const params = new URLSearchParams({ login: $("login").value.trim() });
+  if ($("ask").value.trim()) params.set("ask", $("ask").value.trim());
+  const res = await fetch("/api/timeline?" + params);
+  const body = await res.json();
+  if (!res.ok) { $("error").textContent = body.error; $("app").hidden = true; return; }
+  data = body;
+  $("ask").placeholder = "asked as: " + data.text;
+  const url = new URL(location.href);
+  url.searchParams.set("login", data.login);
+  if ($("ask").value.trim()) url.searchParams.set("ask", $("ask").value.trim()); else url.searchParams.delete("ask");
+  history.replaceState(null, "", url);
+  render(startAt);
+}
+$("form").onsubmit = (e) => { e.preventDefault(); load(); };
+$("slider").oninput = () => { stop(); show(Number($("slider").value), true); };
+$("play").onclick = play;
+$("prev").onclick = () => jump(-1);
+$("next").onclick = () => jump(1);
+(async () => {
+  const res = await fetch("/api/riders");
+  const body = await res.json();
+  $("riders").replaceChildren(...body.riders.map((r) => { const o = el("option"); o.value = r.login; return o; }));
+  const q = new URLSearchParams(location.search);
+  if (q.get("ask")) $("ask").value = q.get("ask");
+  if (q.get("login")) { $("login").value = q.get("login"); load(q.get("t")); }
+})();
+</script>
+</body>
+</html>

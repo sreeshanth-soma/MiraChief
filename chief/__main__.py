@@ -4,6 +4,12 @@
   python3 -m chief explain <folder> <qid> [--show-context]  rider reply + evidence for one question
   python3 -m chief replay <folder> --events FILE            apply live events, show what changed
   python3 -m chief actions <folder> [--out FILE]            simulated outbox (never sends anything)
+  python3 -m chief timeline <folder> --login L [--json]     how one rider's answer changes, and why
+  python3 -m chief serve <folder> [--port N]                the time machine in a local web page
+
+  explain and actions take --llm: a question that isn't plain English is answered in its own
+  language through Gemini (chief/language.py). Facts never come from the model, and run and replay
+  never use it.
 """
 import argparse
 import json
@@ -44,6 +50,7 @@ def _report(engine):
 
 def cmd_explain(args):
     from . import explain
+    from .language import from_args as llm_from
     from .timeutil import clock
     engine = Engine.from_folder(args.folder)
     qids = [args.qid] if args.qid else [
@@ -53,8 +60,14 @@ def cmd_explain(args):
     if not qids or any(qid not in engine.ix.questions for qid in qids):
         print("no matching question (give a question id, or --login and optionally --at HH:MM)", file=sys.stderr)
         return 2
-    print(("\n\n" + "-" * 72 + "\n\n").join(explain.render(engine, qid, show_context=args.show_context)
-                                           for qid in qids))
+    if args.ask is not None:
+        for qid in qids:
+            engine.ix.questions[qid] = engine.ix.questions[qid]._replace(text=args.ask)
+    llm = llm_from(args)
+    print(("\n\n" + "-" * 72 + "\n\n").join(
+        explain.render(engine, qid, show_context=args.show_context, llm=llm) for qid in qids))
+    if llm:
+        print(llm.summary(), file=sys.stderr)
     return 0
 
 
@@ -112,6 +125,32 @@ def _describe_change(group, before, after):
     return "%s -> %s" % (json.dumps(before, ensure_ascii=False), json.dumps(after, ensure_ascii=False))
 
 
+def cmd_timeline(args):
+    import json as _json
+    from . import timeline
+    from .language import from_args as llm_from
+    engine = Engine.from_folder(args.folder)
+    first, last = timeline.default_window(engine) if engine.ix.questions else (None, None)
+    ref = first or last
+    try:
+        start = timeline.at_minute(args.start, ref) if args.start else first
+        end = timeline.at_minute(args.end, ref) if args.end else last
+        llm = llm_from(args)
+        tl = timeline.build(engine, args.login, org=args.org, start=start, end=end, text=args.ask, llm=llm)
+    except (LookupError, ValueError, TypeError) as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    print(_json.dumps(tl, ensure_ascii=False, indent=1) if args.json else timeline.render(tl))
+    if llm:
+        print(llm.summary(), file=sys.stderr)
+    return 0
+
+
+def cmd_serve(args):
+    from . import serve
+    return serve.main(args)
+
+
 def cmd_actions(args):
     from . import actions
     engine = Engine.from_folder(args.folder)
@@ -133,6 +172,8 @@ def main(argv=None):
     exp.add_argument("--login", help="explain this login's questions instead of one id")
     exp.add_argument("--at", help="with --login: only the question asked at HH:MM (India time)")
     exp.add_argument("--show-context", action="store_true")
+    exp.add_argument("--ask", metavar="TEXT", help="ask in these words instead (only the reply's wording can change)")
+    exp.add_argument("--llm", action="store_true", help="answer non-English questions in their language (Gemini)")
     exp.set_defaults(func=cmd_explain)
     rep = sub.add_parser("replay", help="apply live events and show what changed")
     rep.add_argument("folder", type=Path)
@@ -143,7 +184,23 @@ def main(argv=None):
     act = sub.add_parser("actions", help="simulated outbox for the 9:00 update (sends nothing)")
     act.add_argument("folder", type=Path)
     act.add_argument("--out", type=Path)
+    act.add_argument("--llm", action="store_true", help="answer non-English questions in their language (Gemini)")
     act.set_defaults(func=cmd_actions)
+    tim = sub.add_parser("timeline", help="how one rider's answer changes through the morning, and why")
+    tim.add_argument("folder", type=Path)
+    tim.add_argument("--login", required=True)
+    tim.add_argument("--org", help="needed only if the login is in several organisations")
+    tim.add_argument("--from", dest="start", metavar="HH:MM")
+    tim.add_argument("--to", dest="end", metavar="HH:MM", help="also the view's 'now' (default: after the last question)")
+    tim.add_argument("--ask", metavar="TEXT", help="the question asked at every minute (default: the rider's own)")
+    tim.add_argument("--llm", action="store_true", help="answer non-English questions in their language (Gemini)")
+    tim.add_argument("--json", action="store_true", help="every minute as JSON, not just the changes")
+    tim.set_defaults(func=cmd_timeline)
+    srv = sub.add_parser("serve", help="the time machine as a local web page (127.0.0.1 only)")
+    srv.add_argument("folder", type=Path)
+    srv.add_argument("--port", type=int, default=8765)
+    srv.add_argument("--llm", action="store_true", help="answer non-English questions in their language (Gemini)")
+    srv.set_defaults(func=cmd_serve)
     args = cli.parse_args(argv)
     if not getattr(args, "func", None):
         cli.print_help()
