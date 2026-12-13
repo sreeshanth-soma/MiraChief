@@ -94,8 +94,9 @@
       <div class="track">
         <div id="marks"></div>
         <input type="range" id="slider" min="0" max="0" value="0" aria-label="Time">
-        <div class="ends"><span id="from"></span><span class="muted">Space: run to the next change · ← →: previous / next change · drag for any minute</span><span id="to"></span></div>
+        <div class="ends"><span id="from"></span><span id="to"></span></div>
       </div>
+      <div class="muted" style="font-size:12px;margin-top:4px">Space: run to the next change · ← →: previous / next change · drag for any minute</div>
       <p id="reply"></p>
     </section>
     <section class="card" id="whycard">
@@ -186,7 +187,7 @@ function render(startAt) {
     "rider's records appear. Asked as: “" + data.text + "”.";
   $("app").hidden = false;
   const at = data.points.findIndex((p) => p.t === startAt);
-  show(at >= 0 ? at : data.changes[data.changes.length - 1], false);
+  show(at >= 0 ? at : 0, false);
 }
 function stop() { if (playing) { clearTimeout(playing); playing = null; } $("play").textContent = "▶ To next change"; }
 function play() {
@@ -210,6 +211,8 @@ function jump(dir) {
   if (list.length) show(list[0], true);
 }
 async function load(startAt) {
+  // Asking a new question keeps the clock where it is, so the two answers can be compared.
+  if (startAt === undefined && data) startAt = data.points[Number($("slider").value)].t;
   stop();
   $("error").textContent = "";
   const params = new URLSearchParams({ login: $("login").value.trim() });
