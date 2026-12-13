@@ -79,7 +79,30 @@ Gate 4. The Gate 8 sheet rev 9 isn't posted until 09:10, so it is invisible at 0
 
 ## Performance
 
-PERFORMANCE_TABLE
+Measured on 13 Dec 2026 with `python3 scripts/bench.py` on an Apple M2 (16 GiB RAM, macOS 26.5.1,
+Python 3.13.7). Each run is a fresh process measured by `scripts/measure.py`:
+- wall clock with `time.perf_counter`;
+- peak memory from `getrusage(RUSAGE_CHILDREN).ru_maxrss` of that single child, reported in bytes
+  on macOS and converted to MiB.
+
+Total = load + answer + write. The raw output is in `bench/results.md` and `bench/results.json`.
+
+| People | Approach | Total seconds | Peak memory in MiB | Time after one update | Checker points |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1,000 | Baseline | 4.65 | 33.6 | 4.64 s (full rerun) | 20.00/20 |
+| 1,000 | Entry | 0.32 | 36.1 | 2.6 ms (re-answered 54 of 1,113) | 20.00/20 |
+| 10,000 | Baseline | 487.91 | 176.8 | 517.24 s (full rerun) | 20.00/20 |
+| 10,000 | Entry | 2.79 | 175.6 | 3.5 ms (re-answered 60 of 11,125) | 20.00/20 |
+
+- **The update:** one new boarding-staff confirmation for Mira's trip
+  (`fixtures/<size>/new_marshal.jsonl`). The entry's figure is the in-process `chief replay` time,
+  with the engine already loaded, as it would be in a live service. The baseline has no live path,
+  so its figure is a full rerun.
+- **Machine load:** other applications were busy during this run (load average about 4 to 12 on 8
+  cores), so every time above is slower than it would be on an idle machine. The comparison still
+  holds: the entry is about 15× faster than the baseline at 1,000 people and about 175× faster at
+  10,000, because the baseline's work grows with questions × records.
+- **Memory:** about equal, because both keep every parsed record in memory.
 
 **Baseline.** `baseline.py` writes the same GUIDE rules again with no indexes. For every question
 it scans all aliases, all mail, all dispatch and all notes, and it resolves each candidate
@@ -123,6 +146,9 @@ the 54 R017 questions, which re-read only the 10 dispatch rows of that trip.
    - Every message carries the idempotency key `(org, staff, day, reply)`, so retries never
      double-send. `chief actions` simulates this, including retries over a channel that fails 10%
      of the time.
+   - For the 09:00 batch it plans 980 rider updates for the pilot and 9,800 for the rollout (the
+     story's figures), plus 11 and 119 desk alerts. In the simulation every update is delivered
+     exactly once despite the failures (1,073 and 10,901 attempts).
 3. **A desk console.** List disputed records and unconfirmed trips with both versions side by
    side, so a person can confirm one. Resolving a dispute is itself an event, which triggers only
    the affected questions.
