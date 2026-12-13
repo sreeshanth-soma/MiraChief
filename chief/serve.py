@@ -105,7 +105,8 @@ def main(args):
         print("the folder has no questions", file=sys.stderr)
         return 2
     server = HTTPServer(("127.0.0.1", args.port), make_handler(engine, llm_from(args)))
-    print("Time machine: http://127.0.0.1:%d/  (Ctrl+C to stop)" % server.server_address[1])
+    port = server.server_address[1]
+    print("Ask Chief: http://127.0.0.1:%d/   Time machine: http://127.0.0.1:%d/timeline   (Ctrl+C to stop)" % (port, port))
     try:
         server.serve_forever()
     except KeyboardInterrupt:
