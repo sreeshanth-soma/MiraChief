@@ -59,9 +59,11 @@ def parse_mail(r):
 
 
 def parse_dispatch(r):
+    # kind and status are compared exactly: GUIDE makes only login addresses case-insensitive, and
+    # only an exact "approved" / "confirmed" may authorise a gate.
     return Dispatch(
         r["id"], r["org"], r["trip"], r.get("route"), r["day"], parse(r["at"]), int(r["revision"]),
-        str(r["kind"]).lower(), str(r["status"]).lower(), r.get("gate"), parse(r.get("access_ends")),
+        r["kind"], r["status"], r.get("gate"), parse(r.get("access_ends")),
         r.get("departure"),
     )
 
