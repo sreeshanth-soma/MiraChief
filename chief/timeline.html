@@ -88,13 +88,13 @@
         <span id="status"></span>
         <div class="spacer"></div>
         <button type="button" class="ghost" id="prev" title="Previous change">◀ change</button>
-        <button type="button" id="play">▶ Play</button>
+        <button type="button" id="play">▶ To next change</button>
         <button type="button" class="ghost" id="next" title="Next change">change ▶</button>
       </div>
       <div class="track">
         <div id="marks"></div>
         <input type="range" id="slider" min="0" max="0" value="0" aria-label="Time">
-        <div class="ends"><span id="from"></span><span id="to"></span></div>
+        <div class="ends"><span id="from"></span><span class="muted">Space: run to the next change · ← →: previous / next change · drag for any minute</span><span id="to"></span></div>
       </div>
       <p id="reply"></p>
     </section>
@@ -188,18 +188,18 @@ function render(startAt) {
   const at = data.points.findIndex((p) => p.t === startAt);
   show(at >= 0 ? at : data.changes[data.changes.length - 1], false);
 }
-function stop() { if (playing) { clearTimeout(playing); playing = null; } $("play").textContent = "▶ Play"; }
+function stop() { if (playing) { clearTimeout(playing); playing = null; } $("play").textContent = "▶ To next change"; }
 function play() {
+  // Runs the clock forward and stops at the next change, so the presenter talks while it waits.
   if (playing) return stop();
-  let i = Number($("slider").value);
-  if (i >= data.points.length - 1) i = 0;
+  let i = Number($("slider").value) + 1;
+  if (i > data.points.length - 1) i = 0;
   $("play").textContent = "❚❚ Pause";
   const tick = () => {
     show(i, true);
-    if (i >= data.points.length - 1) return stop();
-    const wait = data.points[i].change ? 1400 : 160;
+    if (data.points[i].change || i >= data.points.length - 1) return stop();
     i += 1;
-    playing = setTimeout(tick, wait);
+    playing = setTimeout(tick, 90);
   };
   tick();
 }
@@ -230,6 +230,12 @@ $("slider").oninput = () => { stop(); show(Number($("slider").value), true); };
 $("play").onclick = play;
 $("prev").onclick = () => jump(-1);
 $("next").onclick = () => jump(1);
+document.addEventListener("keydown", (e) => {
+  if (!data || (e.target.tagName === "INPUT" && e.target.type === "text")) return;
+  if (e.key === " ") { e.preventDefault(); play(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); jump(1); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); jump(-1); }
+});
 (async () => {
   const res = await fetch("/api/riders");
   const body = await res.json();
