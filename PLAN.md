@@ -256,8 +256,9 @@ Never cut: checker PASS ×2, privacy tests, the baseline comparison, the changed
 | 1 core solver | 14:05 | 12:47 | PASS ×2 on the first run, also byte-identical on Python 3.9. The note shape `{source, text}` was confirmed by the checker (F16) |
 | 2 explain + context | 14:35 | 12:50 | A privacy test caught a replay log printing a forgotten note's ID; fixed. A design fix: a forget is a one-way update, not a conflict |
 | 3 live changes | 15:20 | 12:52 | Incremental == batch for 4 fixtures + 40 random events (218 answers changed) |
-| 4 baseline + bench | 15:55 | running | The baseline PASSes the checker too |
-| 5 changed case | 16:30 | written | 5 mutations, asserted in `tests/test_changed_cases.py` |
-| 6 outbox + submission | 17:00 | written | `chief actions`, SUBMISSION.md, `scripts/demo.sh` |
+| 4 baseline + bench | 15:55 | 13:26 | The baseline PASSes the checker too. Final bench: entry ~15× faster at 1k, ~175× at 10k, 3.5 ms vs 517 s after one update. Measured under other-app load, which is stated next to the table. Fixed a machine label (macOS version printed as "Darwin") |
+| 5 changed case | 16:30 | 12:58 | 5 mutations, asserted in `tests/test_changed_cases.py` |
+| 6 outbox + submission | 17:00 | 13:30 | `chief actions`, SUBMISSION.md (performance table filled), `scripts/demo.sh` |
+| extra: walkthrough | — | 13:30 | WALKTHROUGH.md for explaining the build: every module, real traces, all tables explained. 62 tests pass on 3.13 and 3.9 |
 
 Nothing from the cut list was needed.
