@@ -19,9 +19,14 @@ def read_table(folder, name, warn=True):
             line = line.strip()
             if not line:
                 continue
-            record = json.loads(line)
+            try:
+                record = json.loads(line)
+            except ValueError:
+                record = None
             if not isinstance(record, dict):
-                raise ValueError("%s:%d: expected a JSON object" % (path, number))
+                # One damaged line must not sink 11,000 answers; it is skipped and reported.
+                print("warning: %s:%d is not a JSON object; skipped" % (path, number), file=sys.stderr)
+                continue
             yield record
 
 

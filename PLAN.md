@@ -245,3 +245,19 @@ and performance (40 points together) come next. The outbox is a stretch goal.
 3. The decision cache is dropped; the direct computation is already fast.
 
 Never cut: checker PASS ×2, privacy tests, the baseline comparison, the changed-case proof.
+
+---
+
+## 6 · Progress log (actual vs timebox)
+
+| Phase | Timebox | Actual | Notes |
+|---|---|---|---|
+| 0 docs + workspace | 13:05 | 12:42 | |
+| 1 core solver | 14:05 | 12:47 | PASS ×2 on the first run, also byte-identical on Python 3.9. The note shape `{source, text}` was confirmed by the checker (F16) |
+| 2 explain + context | 14:35 | 12:50 | A privacy test caught a replay log printing a forgotten note's ID; fixed. A design fix: a forget is a one-way update, not a conflict |
+| 3 live changes | 15:20 | 12:52 | Incremental == batch for 4 fixtures + 40 random events (218 answers changed) |
+| 4 baseline + bench | 15:55 | running | The baseline PASSes the checker too |
+| 5 changed case | 16:30 | written | 5 mutations, asserted in `tests/test_changed_cases.py` |
+| 6 outbox + submission | 17:00 | written | `chief actions`, SUBMISSION.md, `scripts/demo.sh` |
+
+Nothing from the cut list was needed.

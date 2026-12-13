@@ -1,0 +1,142 @@
+# Team submission · Will Mira catch her bus?
+
+**Team** __________   **Members** __________
+
+## How to reproduce the result
+
+- **Language:** Python 3.9 or later, standard library only. Tested on 3.9.6 and 3.13.7. No
+  dependencies and no setup step: the package `chief/` sits at the repo root.
+- **One command for any folder that contains `questions.jsonl`:**
+  ```sh
+  python3 -m chief run <folder> > out.jsonl
+  ```
+  `<folder>` is `data/1000/shuttle`, `data/10000/shuttle` or a fresh replay folder. Missing tables
+  are treated as empty, input order doesn't matter, and `checks.jsonl` is never opened (a test
+  records every file the engine opens).
+- **External model, service or cost:** none. No network, no API key, no LLM. Cost per answer is 0.
+- **Included outputs:** `out/pilot.jsonl` and `out/rollout.jsonl`.
+  ```text
+  $ python3 check.py shuttle 1000 out/pilot.jsonl
+  1113/1113 complete | 0 missing
+  identity 1113/1113 | passage 1113/1113 | decision 1113/1113 | note 1113/1113
+  Correct groups 4452/4452 | 20.00/20
+  PASS
+  $ python3 check.py shuttle 10000 out/rollout.jsonl
+  11125/11125 complete | 0 missing
+  identity 11125/11125 | passage 11125/11125 | decision 11125/11125 | note 11125/11125
+  Correct groups 44500/44500 | 20.00/20
+  PASS
+  ```
+- **Tests:** `python3 -m unittest discover -s tests -t .` runs 60+ tests: rules, Mira's timeline,
+  every decoy, privacy over all 1,113 pilot questions, live changes, the changed case, robustness.
+
+## One decision in plain English
+
+**The question.** Mira Sen (login `mira.sen@tamarind.example`) asks at **08:52**, question
+`xea9e1cec7cb9`: *"I’m at Gate 4. Where should I go?"*
+
+**Our answer.** *"Mira, we’re still checking your gate. Please ask the transport desk. Your bus
+R017 leaves at 09:10."*
+
+**Why, record by record.**
+
+| claim | record |
+|---|---|
+| She is staff U00803 | alias row `xbe4f3cfa73f6` (TW, valid since 3 Dec). The ZZ row for the same address is another organisation and unreachable |
+| Her pass is Pass 7 for trip `trip26344870def3` | mail `x8856150b7694` from `tickets@tamarind.example`, sent and received 08:40, to her alias at send time |
+| Route R017, departs 09:10 | sheet `xbc3fdffec541` (rev 5, approved, posted 08:52) |
+| Gate not confirmed | the sheet says Gate 7, but no boarding-staff confirmation is visible at 08:52 |
+
+**One record we rejected, and why.** Confirmation `xd05aec2f7ba4` (rev 4, Gate 4) was valid until
+08:52. Access ends are exclusive, so at 08:52 it is no longer usable. The next confirmation,
+`x05a9ea6c97a7` (rev 5, Gate 7), is posted at 08:53 and doesn't exist yet. So at 08:52 nothing
+confirms the sheet's Gate 7, and Chief must not move her.
+
+**Tempting mistakes, from her own inbox.**
+- Her ticket says *"The sheet currently lists Gate 4"*. That was true at 08:40, but an email's
+  gate never authorises a move.
+- From 08:53, a forwarded chat (`xea79c7ace5b1`) says "I heard Gate 3" and quotes `> Pass 14`. It
+  is not from the ticket sender, and a quoted line is not a first line, so it proves nothing.
+
+**One minute later (08:53, `x038050d17e3f`).** The sheet rev 5 and the confirmation rev 5 agree:
+*"Mira, walk to Gate 7. Your bus R017 leaves at 09:10. The walk takes 4 minutes, so leave by
+09:05."* At **08:54** her note "Wait by the blue kiosk" is forgotten. It disappears from the
+answer, the explanation and the model context. Its text and ID are printed nowhere, not even as
+"suppressed".
+
+**Mira vs Robin at 09:00 (rollout).** Mira, on R017, is told to walk to Gate 7. Robin Kaur, on
+R070, is told to stay at Gate 4. For Robin, the sheet rev 6 and the confirmation rev 6 both say
+Gate 4. The Gate 8 sheet rev 9 isn't posted until 09:10, so it is invisible at 09:00.
+
+**Duplicates and updates** (`python3 -m chief replay data/1000/shuttle --events fixtures/1000/<f>.jsonl`):
+
+| event | what happens |
+|---|---|
+| an exact copy of confirmation `x05a9ea6c97a7` | `duplicate`. 0 questions recomputed and no answer changes |
+| the same ID with Gate 5 | `conflict`. Both versions are disputed and the desk is told. R017 answers from 08:53 become "ask the desk"; the 08:43 and 08:52 answers are untouched because the record didn't exist yet. We never pick a version by arrival order |
+| Mira forgets her note at 08:50, sent twice | `forget`, then `duplicate`. The 08:52 and 08:53 answers lose the note; the log says "note removed" with no content |
+| a new confirmation for R017 saying Gate 9 | `new`. Only the 54 questions on that trip are recomputed (of 1,113), in about 2 ms |
+
+## Performance
+
+PERFORMANCE_TABLE
+
+**Baseline.** `baseline.py` writes the same GUIDE rules again with no indexes. For every question
+it scans all aliases, all mail, all dispatch and all notes, and it resolves each candidate
+ticket's sent-time owner by another full alias scan. It parses timestamps once, like the entry,
+so the comparison measures lookups and not parsing. It also PASSes the checker. Because it's
+independent code, that is a cross-check of our reading of the rules.
+
+**Which records did we have to read again after a change?** None from disk. The entry keeps
+parsed indexes, and an update touches dependency keys:
+
+| update | keys touched |
+|---|---|
+| dispatch | `(org, trip, day)` |
+| note | the owner |
+| alias | the login, plus everyone who ever held that address |
+| staff | all of that person's logins |
+| mail | everyone who ever held the recipient address |
+
+Only questions whose answers read those keys are re-answered. For the new confirmation that is
+the 54 R017 questions, which re-read only the 10 dispatch rows of that trip.
+
+**What still fails or needs human judgement?**
+- **Conflicting duplicates:** we refuse to guess and tell the desk. A person must decide which
+  version is true.
+- **A trip with a sheet but no agreeing confirmation for more than a minute:** for example R017
+  from 08:52 to 08:53. The simulated outbox raises a desk alert per trip (`python3 -m chief
+  actions`).
+- **Whether a ticket's recipient must be active at the sent time:** GUIDE is silent, and both
+  readings PASS on this data. We use the literal reading.
+- **Logins shared by two active people** (13 in the pilot, 125 in the rollout): we answer
+  neither. Someone should split those mailboxes.
+- **Nothing fails** on the checker at either size.
+
+## Next step
+
+1. **Live stream instead of a batch.** `Engine.ingest` + `apply` already run the live path. The
+   next step is to feed it from the mail, dispatch and directory streams instead of files, and keep
+   the 09:00 batch only as a catch-up.
+2. **The 09:00 fan-out with a priority lane.**
+   - People with the app open get their update first (by 09:02), then everyone else (by 09:05).
+   - Every message carries the idempotency key `(org, staff, day, reply)`, so retries never
+     double-send. `chief actions` simulates this, including retries over a channel that fails 10%
+     of the time.
+3. **A desk console.** List disputed records and unconfirmed trips with both versions side by
+   side, so a person can confirm one. Resolving a dispute is itself an event, which triggers only
+   the affected questions.
+4. **Cache revalidation on every privacy event.** Forgets and permission changes already bypass
+   the cache (notes are never cached). A model-facing cache would need the same rule, so the
+   context stays rebuilt per request.
+5. **Ask the organisers** which reading they intend for recipient activity at the sent time.
+
+## Privacy
+
+- Every index key starts with the organisation, so another organisation's rows are unreachable.
+- A mail belongs to a rider only if its address resolved to them at the sent time, so a ticket
+  sent to an address before it changed hands never shows in the new holder's trace.
+- Future records are skipped silently; they are never listed as "rejected".
+- Forgotten notes leave no trace in answers, explanations, model context, replay logs or the
+  cache.
+- `tests/test_privacy.py` checks every printed ID for all 1,113 pilot questions.

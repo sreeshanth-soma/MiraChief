@@ -42,6 +42,13 @@ class UnseenFolders(unittest.TestCase):
         self.assertEqual(len(rows), 1113)
         self.assertTrue(all(r["note"] is None for r in rows.values()))
 
+    def test_damaged_line_is_skipped_not_fatal(self):
+        for name in TABLES:
+            shutil.copy(PILOT / (name + ".jsonl"), self.tmp / (name + ".jsonl"))
+        with (self.tmp / "mail.jsonl").open("a", encoding="utf-8") as f:
+            f.write('{"id": "broken", "org": \n[1, 2]\n')
+        self.assertEqual(rows_of(self.tmp), rows_of(PILOT))
+
     def test_one_command_from_repo_root(self):
         out = self.tmp / "out.jsonl"
         subprocess.run([sys.executable, "-m", "chief", "run", str(PILOT), "--out", str(out)],

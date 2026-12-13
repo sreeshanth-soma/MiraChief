@@ -3,12 +3,12 @@
 Records are located by rule (the rider who logs in as LOGIN, the trip their pass names, the
 confirmation in force at 09:00), so this works on any folder that has that rider.
 
-  fixtures/dup_exact.jsonl     an identical copy of the confirmation in force -> nothing changes
-  fixtures/dup_conflict.jsonl  same ID, different gate -> disputed: gate null + desk alert
-  fixtures/forget_twice.jsonl  the rider forgets their note at 08:50, sent twice -> applied once
-  fixtures/new_marshal.jsonl   a later confirmation with another gate -> only that trip recomputes
+  fixtures/<size>/dup_exact.jsonl     an identical copy of the confirmation in force -> nothing changes
+  fixtures/<size>/dup_conflict.jsonl  same ID, different gate -> disputed: gate null + desk alert
+  fixtures/<size>/forget_twice.jsonl  the rider forgets their note at 08:50, sent twice -> applied once
+  fixtures/<size>/new_marshal.jsonl   a later confirmation with another gate -> only that trip recomputes
 
-usage: python3 scripts/make_fixtures.py [folder] [--login LOGIN] [--out fixtures]
+usage: python3 scripts/make_fixtures.py [folder] [--login LOGIN] [--out fixtures/1000]
 """
 import argparse
 import json
@@ -41,7 +41,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     cli.add_argument("folder", nargs="?", default="data/1000/shuttle", type=Path)
     cli.add_argument("--login", default="mira.sen@tamarind.example")
-    cli.add_argument("--out", default="fixtures", type=Path)
+    cli.add_argument("--out", default="fixtures/1000", type=Path)
     args = cli.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 

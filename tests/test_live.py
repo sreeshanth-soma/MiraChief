@@ -8,7 +8,7 @@ from chief.engine import Engine
 from chief.load import TABLES, read_events, read_table
 from tests.helpers import PILOT, ROOT
 
-FIXTURES = ROOT / "fixtures"
+FIXTURES = ROOT / "fixtures" / "1000"
 
 
 def batch(events):

@@ -74,11 +74,15 @@ solver.
 It streams each `.jsonl`, skips blank lines and treats a missing table as empty (with a warning).
 It never opens `checks.jsonl`.
 
-### `store.py` — duplicates and disputes (F5)
+### `store.py` — duplicates, forgets and disputes (F5)
 Every record is fingerprinted with canonical JSON (sorted keys) and SHA-256.
 - New ID → accepted.
 - Same ID, same fingerprint → **no-op**. Replaying an event is harmless (idempotent).
-- Same ID, different fingerprint → **disputed**. Both versions are kept and flagged. No version is
+- Same note ID, where the only change is that `forgot` is added or moved earlier → **forget**. The
+  note is replaced by the tightened version. *Why:* the story makes forgetting a live event, and a
+  forget only ever increases privacy. Forgetting moves one way: removing `forgot` or moving it later
+  is treated as a conflict, which hides the note.
+- Same ID, any other difference → **disputed**. Both versions are kept and flagged. No version is
   used as evidence, and the answer group that would have read it degrades to null once any version
   is available at `t`. *Why:* GUIDE says arrival order proves nothing, so "keep the first" or "keep
   the latest" would both be guesses. When the evidence disagrees, the story's safe answer is
@@ -163,4 +167,69 @@ Decoys, each rejected for its own reason:
 The passage is Pass 7 (`x8856150b7694`). Pass 6 went to an old badge address, and Pass 17 is
 received at 09:04, after the 09:03 question.
 
-*(Sections below are filled in as each phase is built.)*
+## 5 · Questions the data settled (and one it couldn't)
+
+| question | how it was settled | result |
+|---|---|---|
+| Note output shape (GUIDE shows only `null`) | the checker grades the note group on its own | `{"source": id, "text": text}`, 1113/1113 and 11125/11125 |
+| Must a ticket's recipient be *active* at the sent time? | ran both readings through the checker | both PASS at both sizes, so the data can't tell. We keep the literal GUIDE reading (`config.RECIPIENT_MUST_BE_ACTIVE = False`) and list it for human judgement |
+| Shared mailboxes | data probe | 13 / 125 addresses have two active owners → identity null (`reason = shared`) |
+
+## 6 · Live changes, end to end
+
+```
+python3 -m chief replay data/1000/shuttle --events fixtures/1000/dup_conflict.jsonl
+event dispatch  x05a9ea6c97a7    conflict
+needs a human: conflicting copies of dispatch x05a9ea6c97a7 (2 versions)
+recomputed 54 of 1113 questions in 1.5 ms (full run: 0.14 s)
+51 answer(s) changed: decision 51
+```
+
+1. `Engine.ingest` asks the store what this record is (new, duplicate, forget or conflict).
+2. The index files it, or marks it disputed. The engine returns the dependency keys it touched.
+3. `Engine.apply` turns the keys into question IDs through the reverse map, which was filled
+   during the first run (every answer records the keys it read).
+4. Only those questions are re-answered. The decision cache entries for a touched trip were
+   already dropped in step 2.
+5. Replay logs print what changed, **but never note content or note IDs**. The privacy test caught
+   an early version that printed a forgotten note's ID in the event line.
+
+**Proof:** `tests/test_live.py` builds the same final state two ways: base + events answered
+live, and base + events ingested before answering. It compares every answer for the four
+fixtures and for 40 random events across every table (which change 218 answers).
+
+## 7 · Explanations and the privacy test
+
+`python3 -m chief explain data/1000/shuttle xea9e1cec7cb9` (Mira at 08:52) prints the reply, one
+evidence line per claim, the set-aside records and the tempting mistakes. The generic privacy test
+(`tests/test_privacy.py`) renders the explanation and model context for **all 1,113 pilot
+questions**. For each one, it checks every record ID and staff key in the text against what that
+asker may see at that minute:
+- the asker's own aliases;
+- mail that belonged to them at the sent time and had arrived;
+- same-org dispatch already posted;
+- their own live note.
+
+## 8 · Baseline and measurement
+
+- `baseline.py` writes the same rules again with no indexes: whole-table scans per question.
+  Because it's independent code that also PASSes the checker, it cross-checks the reading of the
+  rules as well as the speed.
+- `scripts/measure.py` runs exactly one child per process, so `RUSAGE_CHILDREN` is that child's
+  own peak (F7). On macOS `ru_maxrss` is in bytes.
+- `scripts/bench.py` runs all four measurements and writes `bench/results.md`.
+
+## 9 · Changed case (unseen data)
+
+`scripts/make_changed_case.py <src> <dst>` writes five mutated folders. Records are found **by
+rule** from the login, not by ID, and `tests/test_changed_cases.py` asserts each expected change.
+`MUTATION.json` in each folder records what was changed.
+
+## 10 · Proposed actions (simulated)
+
+`python3 -m chief actions <folder>` plans the 09:00 update:
+- one rider update per person per distinct reply, keyed by an idempotency hash, so a retry or a
+  second question never produces a second message;
+- one desk alert per trip whose sheet has no agreeing confirmation.
+
+A simulated flaky channel retries and delivers each key exactly once. Nothing is ever sent.

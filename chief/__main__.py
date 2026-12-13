@@ -44,11 +44,17 @@ def _report(engine):
 
 def cmd_explain(args):
     from . import explain
+    from .timeutil import clock
     engine = Engine.from_folder(args.folder)
-    if args.qid not in engine.ix.questions:
-        print("unknown question id %s" % args.qid, file=sys.stderr)
+    qids = [args.qid] if args.qid else [
+        q.id for q in sorted(engine.ix.questions.values(), key=lambda q: q.at)
+        if args.login and q.login.strip().lower() == args.login.strip().lower()
+        and (args.at is None or clock(q.at) == args.at)]
+    if not qids or any(qid not in engine.ix.questions for qid in qids):
+        print("no matching question (give a question id, or --login and optionally --at HH:MM)", file=sys.stderr)
         return 2
-    print(explain.render(engine, args.qid, show_context=args.show_context))
+    print(("\n\n" + "-" * 72 + "\n\n").join(explain.render(engine, qid, show_context=args.show_context)
+                                           for qid in qids))
     return 0
 
 
@@ -123,7 +129,9 @@ def main(argv=None):
     run.set_defaults(func=cmd_run)
     exp = sub.add_parser("explain", help="explain one answer")
     exp.add_argument("folder", type=Path)
-    exp.add_argument("qid")
+    exp.add_argument("qid", nargs="?")
+    exp.add_argument("--login", help="explain this login's questions instead of one id")
+    exp.add_argument("--at", help="with --login: only the question asked at HH:MM (India time)")
     exp.add_argument("--show-context", action="store_true")
     exp.set_defaults(func=cmd_explain)
     rep = sub.add_parser("replay", help="apply live events and show what changed")
